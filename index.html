@@ -90,6 +90,14 @@
     button.armed{background:#d13c38!important;color:#fff!important;font-size:12px;font-weight:600}
     .steps{margin:10px 0 0;padding-left:18px;color:var(--dim);font-size:13px;line-height:1.6}
     .steps b{color:var(--text)}
+    .shot-table-wrap{overflow:auto;border:1px solid var(--line);border-radius:12px;background:var(--side)}
+    .shot-table{width:100%;border-collapse:collapse;font-size:12px;text-align:left}
+    .shot-table th,.shot-table td{padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+    .shot-table th{color:var(--dim);font-weight:600;background:var(--panel);white-space:nowrap}
+    .shot-table tr{cursor:pointer}
+    .shot-table tbody tr:hover{background:var(--hi)}
+    .shot-table tbody tr.on{background:var(--hi);outline:1px solid var(--acc)}
+    .grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
   </style>
 </head>
 <body>
@@ -110,7 +118,26 @@
   <aside id="right"><div id="rc"></div></aside>
 
   <script>
-    const KEY = 'studio_prompt_v2';
+    const KEY = 'studio_prompt_v3';
+    const SHOT_SIZES = [
+      ['Extreme Wide Shot (EWS)', 'Extreme Wide Shot (EWS) — skala lingkungan keseluruhan dari jarak sangat jauh'],
+      ['Wide Shot (WS) / Full Shot (FS)', 'Wide Shot (WS) / Full Shot (FS) — tubuh penuh dari kepala hingga kaki + latar'],
+      ['Medium Shot (MS)', 'Medium Shot (MS) — dari pinggang ke atas untuk dialog & bahasa tubuh'],
+      ['Medium Close-Up (MCU)', 'Medium Close-Up (MCU) — dari dada ke atas, fokus ekspresi wajah + bahu'],
+      ['Close-Up (CU)', 'Close-Up (CU) — wajah penuh atau detail objek untuk menekankan emosi'],
+      ['Extreme Close-Up (ECU)', 'Extreme Close-Up (ECU) — detail sangat spesifik (mata, bibir, jari)']
+    ];
+    const CAM_ANGLES = [
+      ['Eye Level', 'Eye Level — sejajar mata, netral & natural'],
+      ['High Angle', 'High Angle — dari atas mengarah ke bawah'],
+      ['Low Angle', 'Low Angle — dari bawah mengarah ke atas, berkuasa'],
+      ['Over-the-Shoulder (OTS)', 'Over-the-Shoulder (OTS) — dari belakang bahu menghadap lawan bicara'],
+      ['Point of View (POV)', 'Point of View (POV) — sudut pandang mata karakter'],
+      ['Dutch Angle / Canted Angle', 'Dutch Angle — kamera miring untuk ketegangan/kebingungan'],
+      ["Bird's-Eye View / Top-Down", "Bird's-Eye View / Top-Down — 90 derajat lurus dari atas ke bawah"]
+    ];
+    const CAM_MOVES = ['Static', 'Handheld', 'Slow Push-in', 'Slow Pull-out', 'Pan Left / Right', 'Tilt Up / Down', 'Tracking / Follow'];
+
     const DEF = {
       bgMode: 'green',
       woman: 'Women+Left: Indonesian woman with half-tied long dark hair and off-white ribbed collared button-up shirt, positioned on the left side of the frame, body angled three-quarters toward the right, looking off-frame toward the right.',
@@ -119,8 +146,8 @@
       neg: 'no zoom in, no zoom out, no dolly zoom, no camera pan or tilt, no handheld shake, do not look at the camera, no direct eye contact with camera lens, no changing background, no studio, no room, no chair, no table, no microphone, no props, no character morphing, no face distortion, no outfit changes, no background music, no subtitles, no watermark'
     };
 
-    let S = { projects: [], todos: [] }, cur = null, sel = 0, view = 'home', ok = true;
-    try { S = JSON.parse(localStorage.getItem(KEY)) || JSON.parse(localStorage.getItem('studio_prompt_v1') || 'null') || S; } catch (e) { ok = false; }
+    let S = { projects: [], todos: [] }, cur = null, sel = 0, view = 'home', ok = true, listMode = 'list';
+    try { S = JSON.parse(localStorage.getItem(KEY)) || S; } catch (e) { ok = false; }
 
     const $ = q => document.querySelector(q);
     const esc = t => String(t ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
@@ -133,7 +160,11 @@
         if ($('#bgMode')) p.bgMode = $('#bgMode').value;
         ['note', 'woman', 'man', 'studio', 'neg'].forEach(k => { if ($('#' + k)) p[k] = $('#' + k).value; });
         const c = p.clips[sel];
-        if (c && $('#tx')) c.text = $('#tx').value;
+        if (c) {
+          if ($('#tx')) c.text = $('#tx').value;
+          if ($('#vd')) c.visualDesc = $('#vd').value;
+          if ($('#scn')) c.scene = $('#scn').value.trim() || '1';
+        }
       }
       if (ren && $('#rn')) {
         const rp = S.projects.find(x => x.id === ren), rv = $('#rn').value.trim();
@@ -180,7 +211,12 @@
           return (Array.isArray(j) ? j : j.clips).map(c => ({
             who: role(c.speaker || c.active_speaker || 'MAN'),
             text: String(c.dialogue || c.text || ''),
-            cam: 'close',
+            cam: c.camera === 'two' ? 'two' : 'close',
+            shotSize: c.shot_size || 'Medium Close-Up (MCU)',
+            camAngle: c.camera_angle || 'Eye Level',
+            camMove: c.camera_movement || 'Static',
+            scene: String(c.scene || '1'),
+            visualDesc: String(c.visual_description || ''),
             done: false
           }));
         } catch (e) {
@@ -197,7 +233,7 @@
         else if (JUNK.test(l)) return;
         const w = l.split(/\s+/).filter(Boolean);
         for (let i = 0; i < w.length; i += 22) {
-          out.push({ who, text: w.slice(i, i + 22).join(' '), cam: 'close', done: false });
+          out.push({ who, text: w.slice(i, i + 22).join(' '), cam: 'close', shotSize: 'Medium Close-Up (MCU)', camAngle: 'Eye Level', camMove: 'Static', scene: '1', visualDesc: '', done: false });
         }
       });
       return out;
@@ -226,9 +262,14 @@
     };
 
     const asJson = (p, c, i) => ({
-      id: i + 1,
+      no: i + 1,
+      scene: c.scene || '1',
       speaker: c.who,
-      camera: c.cam,
+      framing: c.cam,
+      shot_size: c.shotSize || 'Medium Close-Up (MCU)',
+      camera_angle: c.camAngle || 'Eye Level',
+      camera_movement: c.camMove || 'Static',
+      visual_description: c.visualDesc || '',
       background: p.bgMode || 'green',
       duration_seconds: dur(c.text),
       dialogue: c.text,
@@ -239,19 +280,29 @@
     function prompt(p, c) {
       const me = c.who === 'MAN' ? p.man : p.woman;
       const other = c.who === 'MAN' ? 'Women+Left' : 'Man+Right';
-      const camLine = c.cam === 'close'
-        ? `Static locked-off chest-up medium close-up of ONLY ${c.who === 'MAN' ? 'Man+Right' : 'Women+Left'}. Zero zoom, zero camera movement.`
-        : `Centered static tripod two-shot keeping BOTH Women+Left (left) and Man+Right (right) in frame. ONLY ${c.who === 'MAN' ? 'Man+Right' : 'Women+Left'} speaks, ${other} listens silently with mouth closed.`;
-      const soloNeg = c.cam === 'close'
+      const shotSize = c.shotSize || 'Medium Close-Up (MCU)';
+      const camAngle = c.camAngle || 'Eye Level';
+      const camMove = c.camMove || 'Static';
+      const isStatic = camMove === 'Static';
+      const isOTS = camAngle.includes('Over-the-Shoulder');
+      const moveText = isStatic ? 'Static locked-off camera, zero zoom, zero camera movement.' : `Camera movement: ${camMove}.`;
+      const camLine = c.cam === 'close' && !isOTS
+        ? `${shotSize}, ${camAngle}, of ONLY ${c.who === 'MAN' ? 'Man+Right' : 'Women+Left'}. ${moveText}`
+        : `${shotSize}, ${camAngle}, keeping BOTH Women+Left (left) and Man+Right (right) in frame. ONLY ${c.who === 'MAN' ? 'Man+Right' : 'Women+Left'} speaks, ${other} listens silently with mouth closed. ${moveText}`;
+      const baseNeg = isStatic
+        ? p.neg
+        : p.neg.replace(/\bno zoom in,\s*|\bno zoom out,\s*|\bno dolly zoom,\s*|\bno camera pan or tilt,\s*|\bno handheld shake,\s*/gi, '');
+      const soloNeg = c.cam === 'close' && !isOTS
         ? 'no second person, no shoulder or head on edge of frame, no over-the-shoulder shot'
         : 'no single-person crop, never remove either character from frame, listener must stay silent';
       return [
         camLine,
         me,
-        c.cam === 'two' ? (c.who === 'MAN' ? p.woman : p.man) : '',
+        (c.cam === 'two' || isOTS) ? (c.who === 'MAN' ? p.woman : p.man) : '',
+        c.visualDesc ? `Visual action: ${c.visualDesc}` : '',
         bgPhrase(p),
         `Spoken Indonesian dialogue, natural delivery and accurate lip-sync (max 10s): "${c.text}"`,
-        `Negative prompt: ${p.neg}, ${soloNeg}`
+        `Negative prompt: ${baseNeg}, ${soloNeg}`
       ].filter(Boolean).join('\n');
     }
 
@@ -286,10 +337,19 @@
           <div id="save-status" class="dim" style="font-size:11px;padding:2px 4px"></div>
           <button id="bk">Unduh cadangan</button>
           <button id="rs">Pulihkan cadangan</button>
+          <button id="wipe" style="color:#f0605c">Reset semua data</button>
           <input type="file" id="file" accept=".json" hidden>
         </div>`;
       updateSaveStatus();
       $('#btn-save').onclick = e => saveNow(e.target);
+      $('#wipe').onclick = e => {
+        hit = e.target;
+        if (!sure()) return;
+        S = { projects: [], todos: [] };
+        cur = null; sel = 0; kat = '';
+        save();
+        go('home');
+      };
 
       if (ren && $('#rn')) {
         const i = $('#rn');
@@ -516,8 +576,17 @@
           <div class="dim">${p.clips.filter(x => x.done).length} dari ${p.clips.length} klip selesai. Perkiraan durasi total ${time(p.clips.reduce((a, x) => a + dur(x.text), 0))}</div>
           <label for="ct">Kategori</label><input id="ct" list="cats" value="${esc(p.cat)}" placeholder="Contoh: Part 1">${catList()}
           ${sheetBox(p)}
-          <div class="row between" style="margin:24px 0 8px"><h3 style="margin:0">Klip</h3><button type="button" data-a="cadd" data-i="-1" aria-label="Tambah klip baru di awal" title="Tambah klip baru"></button></div>
-          ${p.clips.map((x, i) => `<div class="clip-row"><button class="clip ${i === sel ? 'on' : ''}" data-c="${i}"><span class="dim">${i + 1}. ${x.who}${x.done ? ' ✓ selesai' : ''}, ±${dur(x.text)} detik${warn(x.text)}</span><br>${esc(x.text)}</button><span class="clip-acts"><button type="button" data-a="cadd" data-i="${i}" aria-label="Tambah klip di bawahnya" title="Tambah klip baru di bawahnya"></button><button type="button" data-a="cdel" data-i="${i}" aria-label="Hapus klip" title="Hapus klip"></button></span></div>`).join('') || '<p class="dim">Belum ada klip di lembar ini.</p>'}
+          <div class="row between" style="margin:24px 0 8px">
+            <h3 style="margin:0">Klip (${p.clips.length})</h3>
+            <span class="row">
+              <button type="button" id="vm-list" class="chip ${listMode === 'list' ? 'on' : ''}" style="margin:0">Daftar Klip</button>
+              <button type="button" id="vm-table" class="chip ${listMode === 'table' ? 'on' : ''}" style="margin:0">Tabel Shot List</button>
+              <button type="button" data-a="cadd" data-i="-1" aria-label="Tambah klip baru di awal" title="Tambah klip baru"></button>
+            </span>
+          </div>
+          ${!p.clips.length ? '<p class="dim">Belum ada klip di lembar ini.</p>' : (listMode === 'table'
+            ? `<div class="shot-table-wrap"><table class="shot-table"><thead><tr><th>No.</th><th>Scene</th><th>Shot Size</th><th>Camera Angle</th><th>Pergerakan Kamera</th><th>Deskripsi Visual / Aksi</th></tr></thead><tbody>${p.clips.map((x, i) => `<tr class="${i === sel ? 'on' : ''}" data-c="${i}"><td>${i + 1}</td><td>${esc(x.scene || '1')}</td><td>${esc(x.shotSize || 'Medium Close-Up (MCU)')}</td><td>${esc(x.camAngle || 'Eye Level')}</td><td>${esc(x.camMove || 'Static')}</td><td><b>${x.who}:</b> ${esc(x.visualDesc || x.text)}</td></tr>`).join('')}</tbody></table></div>`
+            : p.clips.map((x, i) => `<div class="clip-row"><button class="clip ${i === sel ? 'on' : ''}" data-c="${i}"><span class="dim">${i + 1}. ${x.who} • ${esc(x.shotSize || 'MCU')} • ${esc(x.camAngle || 'Eye Level')} • ${esc(x.camMove || 'Static')}${x.done ? ' ✓ selesai' : ''}, ±${dur(x.text)} detik${warn(x.text)}</span><br>${esc(x.text)}</button><span class="clip-acts"><button type="button" data-a="cadd" data-i="${i}" aria-label="Tambah klip di bawahnya" title="Tambah klip baru di bawahnya"></button><button type="button" data-a="cdel" data-i="${i}" aria-label="Hapus klip" title="Hapus klip"></button></span></div>`).join(''))}
           <h3>Tambah naskah</h3>
           <label for="mf">Impor naskah dari file (.docx, .txt, atau .json)</label><input type="file" id="mf" accept=".docx,.doc,.txt,.json">
           <textarea id="more" rows="3" placeholder="HOST: …&#10;GUEST: …"></textarea>
@@ -534,8 +603,19 @@
 
         r.innerHTML = c
           ? `<h2>Klip ${sel + 1}</h2>
-            <label for="who">Pembicara</label><select id="who"><option>MAN</option><option>WOMAN</option></select>
-            <label for="cam">Kamera</label><select id="cam"><option value="close">Close-up pembicara (Solo)</option><option value="two">Kamera tengah, dua karakter</option></select>
+            <div class="grid2">
+              <div><label for="who">Pembicara</label><select id="who"><option>MAN</option><option>WOMAN</option></select></div>
+              <div><label for="scn">Scene</label><input id="scn" value="${esc(c.scene || '1')}" placeholder="1"></div>
+            </div>
+            <label for="cam">Framing Karakter</label><select id="cam"><option value="close">Solo (1 Karakter)</option><option value="two">Two-Shot (2 Karakter)</option></select>
+            <label for="shotSize">Ukuran Gambar (Shot Size)</label>
+            <select id="shotSize">${SHOT_SIZES.map(([v, l]) => `<option value="${esc(v)}">${esc(l)}</option>`).join('')}</select>
+            <label for="camAngle">Sudut Pengambilan (Camera Angle)</label>
+            <select id="camAngle">${CAM_ANGLES.map(([v, l]) => `<option value="${esc(v)}">${esc(l)}</option>`).join('')}</select>
+            <label for="camMove">Pergerakan Kamera</label>
+            <select id="camMove">${CAM_MOVES.map(v => `<option value="${esc(v)}">${esc(v)}</option>`).join('')}</select>
+            <label for="vd">Deskripsi Visual / Aksi (opsional untuk Shot List)</label>
+            <input id="vd" value="${esc(c.visualDesc || '')}" placeholder="Contoh: Karakter berbicara tegas sambil menggerakkan tangan">
             <label for="tx">Dialog</label><textarea id="tx" rows="4">${esc(c.text)}</textarea>
             <div class="dim" id="du"></div>
             <pre id="out"></pre>
@@ -549,6 +629,8 @@
           }
         };
 
+        $('#vm-list').onclick = () => { listMode = 'list'; draw(); };
+        $('#vm-table').onclick = () => { listMode = 'table'; draw(); };
         $('#bgMode').onchange = e => { p.bgMode = e.target.value; save(); show(); };
         ['note', 'woman', 'man', 'studio', 'neg'].forEach(k => $('#' + k).oninput = e => { p[k] = e.target.value; save(); show(); });
         bindDoc('#mf', '#more');
@@ -560,8 +642,15 @@
         if (c) {
           $('#who').value = c.who;
           $('#cam').value = c.cam;
+          $('#shotSize').value = c.shotSize || 'Medium Close-Up (MCU)';
+          $('#camAngle').value = c.camAngle || 'Eye Level';
+          $('#camMove').value = c.camMove || 'Static';
           show();
-          ['who', 'cam'].forEach(k => $('#' + k).onchange = e => { c[k] = e.target.value; save(); draw(); });
+          ['who', 'cam', 'shotSize', 'camAngle', 'camMove'].forEach(k => $('#' + k).onchange = e => { c[k] = e.target.value; save(); draw(); });
+          $('#scn').oninput = e => { c.scene = e.target.value; save(); };
+          $('#scn').onchange = draw;
+          $('#vd').oninput = e => { c.visualDesc = e.target.value; save(); show(); };
+          $('#vd').onchange = draw;
           $('#tx').oninput = e => { c.text = e.target.value; save(); show(); };
           $('#tx').onchange = draw;
           $('#cj').onclick = e => copy(JSON.stringify(asJson(p, c, sel), null, 2), e.target);
@@ -619,7 +708,17 @@
         const prev = i >= 0 ? p.clips[i] : null;
         const nextWho = prev ? (prev.who === 'MAN' ? 'WOMAN' : 'MAN') : 'MAN';
         const pos = i >= 0 ? i + 1 : 0;
-        p.clips.splice(pos, 0, { who: nextWho, text: 'Dialog baru...', cam: prev ? prev.cam : 'close', done: false });
+        p.clips.splice(pos, 0, {
+          who: nextWho,
+          text: 'Dialog baru...',
+          cam: prev ? prev.cam : 'close',
+          shotSize: prev ? (prev.shotSize || 'Medium Close-Up (MCU)') : 'Medium Close-Up (MCU)',
+          camAngle: prev ? (prev.camAngle || 'Eye Level') : 'Eye Level',
+          camMove: prev ? (prev.camMove || 'Static') : 'Static',
+          scene: prev ? (prev.scene || '1') : '1',
+          visualDesc: '',
+          done: false
+        });
         sel = pos;
         save();
         draw();
@@ -700,183 +799,9 @@
       });
     };
 
-    const SEED_CLIPS = [
-      ["MAN","Coba Anda bayangkan sebuah fasilitas pabrik raksasa, luasnya mungkin menyamai puluhan lapangan sepak bola, di dalamnya ada ratusan lengan robotik yang merakit komponen mesin presisi,"],
-      ["MAN","mengelas baja, dan memindahkan palet-palet logistik yang beratnya berton-ton. Semuanya bergerak sinkron ya, kayak koreografi yang sempurna."],
-      ["WOMAN","Iya, benar banget, koreografi sempurna. Tapi gini, kalau Anda masuk ke dalam pabrik itu, kondisinya gulita, gelap total."],
-      ["WOMAN","Enggak ada satu pun lampu penerangan yang menyala."],
-      ["MAN","Wow."],
-      ["WOMAN","Enggak ada kantin karyawan, enggak ada AC buat manusia, enggak ada jam istirahat. Semuanya jalan dalam kegelapan, dikendalikan murni oleh jaringan kecerdasan buatan."],
-      ["WOMAN","Dan ini bukan film fiksi ilmiah loh, ini konsep pabrik gelap, dan fasilitas kayak gini tuh beroperasi saat ini juga."],
-      ["MAN","Ya, realitas dari pabrik gelap ini benar-benar negesin satu transisi monumental yang lagi kita alamin sekarang."],
-      ["MAN","Maksud saya, selama bertahun-tahun kan interaksi kita sama AI selalu dibatasi layar kaca ya kan, entah itu di HP atau monitor."],
-      ["WOMAN","Betul, selalu di balik layar. Nah, di tahun 2026 ini batasan fisik itu udah hancur."],
-      ["WOMAN","AI udah keluar dari ruang komputasi dua dimensi dan mulai ambil keputusan, memanipulasi objek, dan interaksi langsung sama fisika dunia nyata di sekitar kita."],
-      ["MAN","Dan persis itulah yang bakal jadi fokus penelusuran mendalam kita kali ini. Kita punya tumpukan sumber riset yang luar biasa padat."],
-      ["MAN","Ada laporan McKinsey Technology Trends Outlook 2026, terus prediksi tren dari Uni Atena dan Alianza Digital, sama satu lagi AI Trends Report 2026 dari StateWorks."],
-      ["WOMAN","Sumber-sumber yang lumayan berat ya."],
-      ["MAN","Lumayan banget. Makanya misi kita hari ini adalah menyaring semua kebisingan informasi itu dan ngasih Anda intisari"],
-      ["MAN","tentang apa yang benar-benar terjadi di garis depan teknologi ini. Kita bakal bahas agen AI otonom, tren multimodal,"],
-      ["MAN","sampai gimana ini semua bakal merombak pekerjaan Anda. Oke, mari kita bedah ini. Kita mulai dari evolusi terbesar AI saat ini, yaitu agentic AI."],
-      ["WOMAN","Ya, agentic AI ini bisa dibilang motor penggeraknya."],
-      ["WOMAN","Gini, dulu AI itu kan sifatnya reaktif ya. Anda kasih prompt atau instruksi, dia proses, ngasih jawaban, terus diam lagi."],
-      ["MAN","Sangat transaksional kayak kalkulator super pintar aja gitu ya, nanya dijawab udah."],
-      ["WOMAN","Benar, persis kayak gitu. Tapi arsitektur agentik tuh enggak gitu kerjanya, dia punya otonomi."],
-      ["WOMAN","Jadi Anda cukup kasih satu tujuan akhir, dan agen ini secara mandiri ngelakuin chain of thought reasoning."],
-      ["MAN","Bentar, chain of thought reasoning itu maksudnya dia mikir berantai gitu?"],
-      ["WOMAN","Iya, dia mecah tujuan besar tadi jadi puluhan subtugas, terus dieksekusi satu-satu."],
-      ["WOMAN","Dia juga ngevaluasi hasil di setiap langkah dan yang paling penting, dia bisa ngoreksi kesalahannya sendiri kalau ada hambatan."],
-      ["MAN","Nah, saya baca contoh yang menarik banget soal ini di dokumen kita. Katakanlah ada kapal kontainer ketahan di pelabuhan gara-gara cuaca ekstrem."],
-      ["MAN","Kalau AI zaman dulu paling cuma ngirim notifikasi, \"Eh, pengiriman Anda telat,\" gitu doang kan?"],
-      ["WOMAN","Betul, cuma ngasih tahu masalahnya. Tapi kalau agentic AI, dia otomatis ngelacak kapal alternatif, ngitung ulang rute,"],
-      ["WOMAN","bahkan otomatis negosiasi dan booking kargo udara buat barang yang nilainya tinggi."],
-      ["WOMAN","Terus dia bikin laporan keuangan soal biaya tambahannya, dan ini semua kelar sebelum manajer logistiknya sempat nyeduh kopi pagi."],
-      ["MAN","Ah, itu contoh yang pas banget. Dan kompleksitas ini meledak berkali-kali lipat kalau kita masuk ke multi-agent systems."],
-      ["MAN","Ini bukan cuman satu AI super, tapi banyak spesialis yang kerja bareng kayak satu tim utuh gitu ya?"],
-      ["WOMAN","Iya, alih-alih satu model raksasa yang maksa ngerjain semuanya, sistem ini pakai banyak agen kecil."],
-      ["WOMAN","Di laporan Alianza Digital ada contoh di layanan kesehatan yang benar-benar nirsentuh."],
-      ["MAN","Oh, yang soal dokter itu ya? Gimana tuh detailnya?"],
-      ["WOMAN","Jadi pas dokter lagi diagnosis pasien, ada satu agen khusus yang cuma tugasnya nyalin percakapan secara real-time."],
-      ["WOMAN","Data ini dikirim ke agen kedua yang spesialisasinya murni metain istilah medis ke ribuan kode ICD yang ribet itu."],
-      ["MAN","Wow, tanpa campur tangan manusia sama sekali?"],
-      ["WOMAN","Tanpa campur tangan manusia. Terus ada agen ketiga yang ngaudit kode itu sama riwayat asuransi pasien biar klaimnya enggak ditolak,"],
-      ["WOMAN","dan agen keempat langsung nyiapin tagihannya. Mereka kolaborasi kayak satu departemen rumah sakit sungguhan."],
-      ["MAN","Gila sih, implikasinya luar biasa buat Anda yang dengerin ini."],
-      ["MAN","Dokter jadi bisa balik fokus ke empati sama observasi klinis, bukannya tenggelam ngurusin administrasi."],
-      ["WOMAN","Benar banget, waktu manusia dikembalikan ke fungsi utamanya."],
-      ["MAN","Tapi tunggu dulu, kalau kita ngasih otonomi sejauh ini—agen-agen ini bisa mindahin barang"],
-      ["MAN","atau proses klaim di ratusan juta—pengawasannya harus seketat apa?"],
-      ["WOMAN","Nah, otonomi tanpa batas itu kan resep bencana. Makanya laporan McKinsey dan StateWorks itu nekenin banget"],
-      ["WOMAN","soal AI governance atau tata kelola AI. Ini bukan sekadar formalitas hukum lagi."],
-      ["MAN","Terus jadi apa dong?"],
-      ["WOMAN","Jadi fondasi struktural kayak jaringan penghubung perusahaan ya. Tata kelola ini artinya ngasih batas logika matematis yang enggak boleh dilanggar sama agen."],
-      ["WOMAN","Perusahaan harus bikin arsitektur kepercayaan di mana setiap keputusan itu ada jejak auditnya. Maksudnya, kalau ada agen yang tiba-tiba batalin pesanan dari pemasok gede,"],
-      ["WOMAN","kita bisa tahu kenapa dia lakuin itu. Tepat, harus ada rekam jejak kriptografis yang jelasin bobot hitungannya."],
-      ["WOMAN","Nah, logika otonom ini sebenarnya bawa kita ke titik yang lebih gila lagi. Kalau agen ini udah bisa mikir dan rencanain sendiri, ngurung mereka di server itu pemborosan."],
-      ["MAN","Nah, masuk akal. Mereka butuh cara buat paham dan interaksi sama dunia nyata kan? Dan ini ngebawa kita ke tren multimodal dan physical AI."],
-      ["WOMAN","Iya, multimodal ini kan jembatannya. Dulu AI misahin proses teks, gambar, atau audio, sekarang mereka sintesis semuanya barengan."],
-      ["WOMAN","Kalau AI ngeproses video pabrik, dia enggak cuma lihat gambar bergerak."],
-      ["MAN","Terus dia lihat apa?"],
-      ["WOMAN","Dia ngekstrak fisika dari gerakan itu. Dia paham, \"Oh, percikan api dari mesin las di dekat bahan kimia, ini anomali berbahaya harus di-stop.\""],
-      ["WOMAN","Pemahaman ruang dan waktu ini yang bikin robot humanoid sama mobil otonom bisa selincah sekarang."],
-      ["MAN","Dan kemampuan visual ini juga yang bikin video hiperrealistis kayak dari Sora atau HeyGen merajalela ya. Tapi ada yang ngeri soal AI di dunia fisik ini."],
-      ["MAN","Kalau semuanya pindah ke robot pabrik dan video udah enggak bisa dibedain dari realitas, apa batas fiksi dan kenyataan enggak mulai hilang ya?"],
-      ["WOMAN","Hmm, wajar sih ada kekhawatiran itu, kayak lingkungan kerja tuh jadi terlalu efisien sampai tahap menakutkan gitu loh."],
-      ["MAN","Belum lagi gimana robot-robot ini ngirim data, butuh internet super cepat kan?"],
-      ["WOMAN","Nah itu dia, di sinilah edge computing sama small language models atau SLM masuk."],
-      ["MAN","Kalau lengan robot di pabrik nunggu data dikirim ke cloud di negara lain, diproses, terus dikirim balik, keburu kecelakaan duluan ya?"],
-      ["WOMAN","Betul, jeda waktu internet itu musuh hukum fisika. Kecepatan respons mikrosekon itu batas antara sukses dan kecelakaan fatal."],
-      ["WOMAN","Makanya komputasi dipindah ke edge-nya, ditaruh langsung di fisik perangkatnya."],
-      ["MAN","Jadi robotnya punya otaknya sendiri di dalam badannya?"],
-      ["WOMAN","Iya, laporan Uni Atena nyebutin robot-robot ini menjalankan world models, semacam simulasi internal tentang gimana gravitasi dan momentum bekerja."],
-      ["WOMAN","Jadi mereka enggak cuma ngerespons sensor, tapi aktif memprediksi lintasan benda pakai hukum alam secara lokal."],
-      ["MAN","Wah, pas AI sudah punya kebebasan operasional dan paham hukum fisika, ini kayak bikin mesin akselerator buat semua industri."],
-      ["MAN","Dan ada dua bidang yang perombakannya paling radikal: penemuan ilmiah atau R&D sama keamanan siber."],
-      ["WOMAN","Iya, R&D ini menarik banget. Di biofarma, proses nemuin molekul obat yang biasanya butuh 10 tahun sekarang dikompres jadi hitungan bulan."],
-      ["WOMAN","AI bisa ngusulin ribuan kandidat obat baru yang enggak pernah kepikiran sama manusia."],
-      ["MAN","Tapi ironisnya, ini justru nyiptain hambatan baru. AI nemuin inovasi jauh lebih cepat daripada kemampuan manusia buat ngetesnya."],
-      ["MAN","McKinsey ngingetin nih, AI bisa aja ngerancang 1.000 kandidat obat kanker seminggu, tapi biologi kita kan enggak berubah ya."],
-      ["WOMAN","Nah, uji klinis ke manusia tetap butuh bertahun-tahun, validasi laboratorium, regulasi, itu semua tetap lambat."],
-      ["MAN","Dan ketimpangan kecepatan ini jadi makin bahaya kalau kita geser ke pengembangan software."],
-      ["MAN","Laporan nyebutin AI bisa nulis kode seluruh aplikasi dalam hitungan hari, tapi manusia enggak bisa ninjau keamanan kode itu secepat AI bikinnya."],
-      ["WOMAN","Akibatnya utang teknis numpuk ya. Benar, kodenya kelihatannya jalan tapi rapuh, banyak celah tersembunyi."],
-      ["WOMAN","Dan ini langsung bermuara ke mimpi buruk keamanan siber."],
-      ["MAN","Di sinilah bagian yang sangat menarik. AI itu ibarat pedang sekaligus perisai di dunia maya."],
-      ["WOMAN","Iya, arsitektur keamanan lama kita tuh benar-benar di ambang keruntuhan."],
-      ["WOMAN","Kita lihat lonjakan besar di kerentanan zero-day, lebih dari 75% ancaman sekarang masuk kategori ini loh."],
-      ["MAN","Zero-day itu maksudnya pas celahnya ketahuan, eksploitasinya udah kejadian kan?"],
-      ["WOMAN","Betul, dan kenapa AI ngeri banget di sini? Karena dia bisa metain jutaan baris kode secara holistik, nemuin celah logika matematis yang mustahil dilihat mata manusia."],
-      ["WOMAN","Hacker yang pakai AI bisa eksploitasi hari itu juga."],
-      ["MAN","Gila. Ada satu cerita soal Anthropic di laporan McKinsey yang nunjukin perlombaan senjata ini."],
-      ["MAN","Pas mereka nguji model pratinjau mereka, kapasitas analisanya ternyata terlalu mengerikan."],
-      ["WOMAN","Oh iya, model yang nemuin ribuan kelemahan sistem global itu ya?"],
-      ["MAN","Iya, akhirnya Anthropic nolak rilis itu ke publik, risikonya terlalu masif kalau jatuh ke tangan musuh. Mereka malah bikin inisiatif rahasia namanya Project Glasswing."],
-      ["MAN","Jadi mereka ngasih akses terbatas cuma ke lembaga pertahanan siber buat diam-diam nambal infrastruktur global sebelum ada peretas yang sadar."],
-      ["WOMAN","Kasus ini ngebuktiin kalau keamanan siber itu sekarang murni perlombaan intelijen sintetis."],
-      ["WOMAN","Yang nyerang sama yang bertahan pakai senjata AI yang sama."],
-      ["MAN","Manusia udah enggak ngetik baris pertahanan lagi ya?"],
-      ["WOMAN","Enggak sempat. Manusia cuma ngatur sistem agen mana yang bakal diadu."],
-      ["WOMAN","Kecepatan AI itu aset terbesarnya sekaligus rintangan terbesarnya karena kita enggak bisa ngimbangin."],
-      ["MAN","Nah, dengar AI nulis kode, nemuin obat, jalanin pabrik, sampai perang siber pasti bikin Anda yang dengerin ini mikir:"],
-      ["MAN","terus nasib manusia di ekonomi baru ini gimana? Kerjaan kita gimana?"],
-      ["WOMAN","Hmm, kalau lihat StateWorks, sebenarnya kita enggak lagi ngadapin kiamat pekerjaan kok, tapi lebih ke redistribusi nilai besar-besaran."],
-      ["WOMAN","Ada konsep baru yang namanya One Person Unicorn."],
-      ["MAN","One Person Unicorn? Perusahaan rintisan nilai miliaran dolar tapi orangnya cuma satu?"],
-      ["WOMAN","Perusahaan rintisan nilai miliaran dolar tapi orangnya cuma satu. Benar."],
-      ["WOMAN","Bayangin Anda punya ide bagus, sekarang Anda punya pasukan agen AI. Ada agen marketing, agen programming, agen rantai pasok, Anda tinggal mandu mereka."],
-      ["WOMAN","Nilai perusahaan sebesar itu bisa diciptain sama sedikit orang yang jago ngorkestrasi AI ini."],
-      ["MAN","Fakta bahwa pekerjaan bergeser ke arah orkestrasi ini cocok banget sama data McKinsey. Kan biasanya kalau teknologi udah matang, lowongannya pindah ke jualan atau operasional ya."],
-      ["MAN","Tapi di AI, lebih dari 75% lowongan tuh masih fokus ke R&D ya, nyari data scientist, machine learning engineer."],
-      ["WOMAN","Betul, artinya kita ini masih di fase ledakan awal buat ngebangun mesinnya."],
-      ["MAN","Jadi apa arti semua ini buat pendengar kita? Kalau kita harus jadi konduktor orkestra AI,"],
-      ["MAN","keahlian manusia apa yang sebenarnya tersisa dan paling berharga?"],
-      ["WOMAN","Keterampilan teknikal yang linier kayak nulis kode atau ngerangkum dokumen itu nilainya emang anjlok."],
-      ["WOMAN","Tapi peran konduktor itu bukan tentang seberapa cepat ngayunkan tongkatnya."],
-      ["MAN","Terus tentang apa?"],
-      ["WOMAN","Visi lagu apa yang mau dimainin, nuansa emosinya gimana."],
-      ["WOMAN","AI itu mesin pencari solusi yang luar biasa efisien, tapi dia enggak tahu masalah apa yang sebenarnya relevan buat manusia."],
-      ["MAN","Ah, jadi critical thinking sama empati ya yang penting?"],
-      ["WOMAN","Betul. Merumuskan masalah dan ngambil keputusan strategis itu inti dari keterampilan manusia baru."],
-      ["WOMAN","Kapasitas ini yang misahin pemimpin dari sekadar operator."],
-      ["MAN","Masuk akal banget. Tapi gini, semua visi canggih soal agen AI dan pabrik masa depan ini ternyata nabrak satu dinding bata fisik yang mengejutkan."],
-      ["WOMAN","Enggak ada hubungannya sama algoritma, tapi murni masalah perangkat keras dan energi. Keterbatasan termodinamika ya."],
-      ["WOMAN","Ironi terbesar dekade ini: kita bikin kecerdasan digital tanpa batas, tapi dia mati kelaparan di dunia fisik. Sekarang beban kerjanya bergeser."],
-      ["WOMAN","Eksekusi model atau inference itu butuh listrik yang jauh lebih gila daripada pas pelatihannya ya. Setiap kali agen otonom jalan, itu butuh daya."],
-      ["MAN","Makanya raksasa teknologi kayak Google, Meta, Amazon sekarang pada bikin cip silikon kustom buat hemat daya kan,"],
-      ["MAN","karena cip biasa udah enggak sanggup nahan panasnya."],
-      ["WOMAN","Betul, cip bikin murni buat efisiensi inference. Dan ini ngerespons krisis jaringan listrik atau grid crisis."],
-      ["WOMAN","Pusat data AI di Amerika diproyeksiin bakal nyedot listrik di 2030 setara sama seluruh konsumsi negara bagian California."],
-      ["MAN","Wow, tunggu dulu. California itu kan nyalain puluhan juta rumah tangga, rumah sakit, mobil listrik—cuma buat mendinginkan server AI?"],
-      ["WOMAN","Cuma buat server. Dan masalahnya bukan sekadar bangun gedung pusat datanya. Gedung sih 6 bulan jadi,"],
-      ["WOMAN","tapi kabel transmisi bawah tanah, trafo listrik raksasa, itu enggak bisa disulap ya."],
-      ["WOMAN","Di laporan disebutin waktu tunggu atau lead time buat satu trafo aja sekarang lebih dari 2 tahun."],
-      ["WOMAN","Ada 2.500 GW proyek energi yang ngantre mandek gara-gara enggak ada kabel colokannya. Teknologinya siap, tapi infrastruktur fisiknya nyerah."],
-      ["WOMAN","Keputusasaan ini yang bikin Uni Atena ngeluarin prediksi yang ekstrem banget buat 2026."],
-      ["MAN","Yang soal luar angkasa itu?"],
-      ["WOMAN","Iya, bakal ada upaya serius buat bangun space AI data centers, pusat data di orbit bumi."],
-      ["MAN","Bentar, bentar. Jadi maksud Anda AI itu saking kelaparannya sama listrik, alih-alih kita perbaikin kabel di bumi,"],
-      ["MAN","solusi kita malah nerbangin pusat data ke luar angkasa?"],
-      ["WOMAN","Habis gimana, di orbit kan fasilitasnya bisa nyerap energi matahari tanpa henti, enggak ada malam hari."],
-      ["WOMAN","Terus suhu luar angkasa yang dingin banget bisa jadi pendingin server alami."],
-      ["MAN","Gila. Jadi pertanyaan terpenting sekarang bukan lagi apa yang bisa dilakuin AI, tapi siapa yang bisa nyalain AI-nya."],
-      ["WOMAN","Siapa yang ngontrol energi, dia yang pegang masa depan AI."],
-      ["WOMAN","Ini benar-benar memunculkan pertanyaan penting soal geopolitik komputasi. Energi udah jadi bottleneck paling utama."],
-      ["MAN","Luar biasa, kita udah jalan jauh banget di diskusi ini. Mulai dari agen AI yang gerak sendiri,"],
-      ["MAN","masuk ke robotika pabrik, akselerasi sains, perang siber, sampai krisis listrik yang bisa nerbangin pusat data kita ke luar angkasa."],
-      ["MAN","Sebelum kita tutup, ada enggak satu pemikiran terakhir dari laporan ini buat direnungin pendengar kita?"],
-      ["WOMAN","Hmm, ada satu poin dari StateWorks soal regulasi yang berjalan mundur atau regulation in reverse."],
-      ["MAN","Gimana tuh maksudnya mundur?"],
-      ["WOMAN","Gini, AI sekarang kan mulai diintegrasiin ke medan perang ya buat taktik militer, identifikasi target otomatis."],
-      ["WOMAN","Tapi saat AI makin canggih dan mandiri, negara-negara adidaya ini justru diam-diam mulai narik diri dari pengawasan ketat AI."],
-      ["MAN","Loh, kenapa malah ditarik? Bukannya bahaya?"],
-      ["WOMAN","Karena mereka takut kalah di perlombaan geopolitik komputasi ini. Kalau regulasinya keketatan, inovasi lambat, negara musuh nyalip."],
-      ["WOMAN","Jadi mereka ngorbanin keamanan demi menang cepat."],
-      ["MAN","Wah, ini mengerikan sih. Jika pembuat kebijakan justru mundur saat AI secara otonom maju pesat bahkan masuk ke sistem militer, maka pertanyaannya buat Anda:"],
-      ["MAN","siapa yang sebenarnya megang kendali atas agen-agen masa depan ini? Manusia atau efisiensi itu sendiri? Jangan pernah berhenti mempertanyakan"],
-      ["MAN","apa yang ada di balik teknologi yang Anda gunakan setiap hari. Terima kasih sudah bergabung dengan penelusuran mendalam kami, sampai jumpa."]
-    ];
-
-    if (!S.projects.length) {
-      S.projects.push({
-        id: 'p_tasawuf_1',
-        name: 'Script Audio Book | Tasawuf Transformatif Part 1',
-        note: '',
-        cat: 'Part 1',
-        arch: false,
-        si: 0,
-        sheets: [{
-          title: 'Konten 1',
-          clips: SEED_CLIPS.map(([who, text]) => ({ who, text, cam: 'close', done: false }))
-        }],
-        ...DEF
-      });
-      S.last = 'p_tasawuf_1';
-      save();
-    }
-
     S.projects.forEach(p => { prep(p); p.sheets.forEach(tidy); });
-    if (S.projects.length) {
-      cur = S.projects.some(p => p.id === S.last) ? S.last : S.projects[0].id;
+    if (S.projects.length && S.last && S.projects.some(p => p.id === S.last)) {
+      cur = S.last;
       view = 'project';
     }
     draw();
