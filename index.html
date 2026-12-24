@@ -98,6 +98,15 @@
     .shot-table tbody tr:hover{background:var(--hi)}
     .shot-table tbody tr.on{background:var(--hi);outline:1px solid var(--acc)}
     .grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+    @media (max-width:620px){.grid2{grid-template-columns:1fr}}
+    .tabs{display:flex;gap:6px;margin:16px 0 10px;border-bottom:1px solid var(--line);padding-bottom:8px;flex-wrap:wrap}
+    .tab-btn{padding:7px 14px;border-radius:10px;border:1px solid var(--line);font-size:13px;font-weight:600;color:var(--dim)}
+    .tab-btn.on{background:var(--acc);border-color:var(--acc);color:var(--bg)}
+    .adegan-slot{margin:6px 0 4px;padding:8px 10px;border-radius:10px;background:var(--side);border:1px dashed var(--line);font-size:12px}
+    .adegan-slot-head{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;color:var(--dim)}
+    .adegan-inline{margin-top:8px;padding-top:8px;border-top:1px solid var(--line);display:grid;gap:6px}
+    .adegan-inline input,.adegan-inline select,.adegan-inline textarea{padding:6px 8px;font-size:12px;border-radius:8px}
+    .seg-badge{display:inline-block;padding:2px 8px;border-radius:99px;font-size:11px;font-weight:600;background:var(--hi);color:var(--acc);border:1px solid var(--line)}
   </style>
 </head>
 <body>
@@ -137,16 +146,58 @@
       ["Bird's-Eye View / Top-Down", "Bird's-Eye View / Top-Down — 90 derajat lurus dari atas ke bawah"]
     ];
     const CAM_MOVES = ['Static', 'Handheld', 'Slow Push-in', 'Slow Pull-out', 'Pan Left / Right', 'Tilt Up / Down', 'Tracking / Follow'];
+    const SEGMENTS = ['Intro', 'Pembahasan Inti', 'Tanya Jawab/Debat', 'Outro'];
+    const ASPECT_RATIOS = ['16:9 (Landscape / YouTube)', '9:16 (Vertical / Reels / TikTok)', '1:1 (Square)', '4:5 (Portrait Feed)'];
+    const SCENE_PRESETS = [
+      { label: 'Wide shot, warm lighting', shotSize: 'Wide Shot (WS) / Full Shot (FS)', camAngle: 'Eye Level', camMove: 'Static', expr: 'Ramah & terbuka', props: 'Meja podcast kayu, dua mic boom, laptop', desc: 'Wide shot studio hangat dengan dua host duduk berhadapan.' },
+      { label: 'Close-up Host, bokeh', shotSize: 'Close-Up (CU)', camAngle: 'Eye Level', camMove: 'Static', expr: 'Fokus & ekspresif', props: 'Mic condenser dekat pembicara', desc: 'Close-up pembicara dengan latar bokeh lembut.' },
+      { label: 'Over-the-shoulder, diskusi intens', shotSize: 'Medium Shot (MS)', camAngle: 'Over-the-Shoulder (OTS)', camMove: 'Static', expr: 'Kritis & menyimak', props: 'Catatan diskusi & mic boom', desc: 'Pengambilan over-the-shoulder saat dialog tanya jawab/debat.' },
+      { label: 'Medium Close-Up, natural', shotSize: 'Medium Close-Up (MCU)', camAngle: 'Eye Level', camMove: 'Static', expr: 'Natural & komunikatif', props: 'Tanpa properti tambahan', desc: 'Medium close-up natural setara pandangan mata.' },
+      { label: 'Low angle tegas, slow push-in', shotSize: 'Close-Up (CU)', camAngle: 'Low Angle', camMove: 'Slow Push-in', expr: 'Tegas & meyakinkan', props: 'Mic podcast', desc: 'Low angle dengan dorongan kamera perlahan untuk penekanan poin inti.' }
+    ];
 
-    const DEF = {
-      bgMode: 'green',
-      woman: 'Women+Left: Indonesian woman with half-tied long dark hair and off-white ribbed collared button-up shirt, positioned on the left side of the frame, body angled three-quarters toward the right, looking off-frame toward the right.',
-      man: 'Man+Right: Indonesian man with neat short black hair and open light-grey overshirt over dark navy crew-neck t-shirt, positioned on the right side of the frame, body angled three-quarters toward the left, looking off-frame toward the left.',
-      studio: 'Flat uniform chroma-key green screen (#00FF00) empty background.',
-      neg: 'no zoom in, no zoom out, no dolly zoom, no camera pan or tilt, no handheld shake, do not look at the camera, no direct eye contact with camera lens, no changing background, no studio, no room, no chair, no table, no microphone, no props, no character morphing, no face distortion, no outfit changes, no background music, no subtitles, no watermark'
+    const DEF_PODCAST = {
+      topic: '',
+      hosts: '2 Host (MAN & WOMAN)',
+      style: 'Santai & Mengalir',
+      tone: 'Hangat & Antusias',
+      duration: 'Maksimal 10 detik per klip',
+      segmentsNote: 'Intro, Pembahasan Inti, Tanya Jawab/Debat, Outro'
     };
 
-    let S = { projects: [], todos: [] }, cur = null, sel = 0, view = 'home', ok = true, listMode = 'list';
+    const DEF_SCENE = {
+      location: 'Studio Podcast Minimalis',
+      lighting: 'Warm Soft Studio Lighting',
+      cameraAngle: 'Eye Level',
+      expression: 'Ramah & Ekspresif',
+      props: 'Mic condenser, meja kayu, catatan',
+      aspectRatio: '16:9 (Landscape / YouTube)',
+      customBg: ''
+    };
+
+    const CHAR_CATS = ['Pria', 'Wanita', 'Anak'];
+    const DEF_FILM_CHARS = [
+      { id: 'c_pria', category: 'Pria', name: 'Tokoh Pria', desc: 'Pria Indonesia usia 30-an, pembawaan tenang dan ekspresif, pakaian kasual rapi sesuai adegan.' },
+      { id: 'c_wanita', category: 'Wanita', name: 'Tokoh Wanita', desc: 'Wanita Indonesia usia 20-30an, ekspresif dan natural, pakaian rapi sesuai adegan.' },
+      { id: 'c_anak', category: 'Anak', name: 'Tokoh Anak', desc: 'Anak Indonesia usia 8-10 tahun, polos dan ceria, pakaian kasual harian.' }
+    ];
+    const FILM_DRAFT_SAMPLE = `[SCENE 1 - Opening / Establishing]
+PRIA: Pagi itu suasana terasa begitu tenang, sampai sebuah pesan singkat masuk ke ponselnya.
+WANITA: Kamu yakin mau berangkat sekarang? Cuacanya kelihatan mulai mendung.
+
+[SCENE 2 - Interaksi & Emosi]
+ANAK: Ayah, nanti pulangnya jangan kemalaman ya, aku tunggu di teras!
+PRIA: Pasti, Nak. Ayah cuma sebentar, sebelum magrib sudah sampai rumah.`;
+
+    const DEF = {
+      bgMode: 'auto',
+      woman: 'GUEST (Wanita): Indonesian woman with half-tied long dark hair and off-white ribbed collared button-up shirt, positioned on the left side of the frame, body angled three-quarters toward the right, looking off-frame toward the right.',
+      man: 'HOST (Pria): Indonesian man with neat short black hair and open light-grey overshirt over dark navy crew-neck t-shirt, positioned on the right side of the frame, body angled three-quarters toward the left, looking off-frame toward the left.',
+      studio: '',
+      neg: 'no zoom in, no zoom out, no dolly zoom, no camera pan or tilt, no handheld shake, do not look at the camera, no direct eye contact with camera lens, no changing background, no character morphing, no face distortion, no outfit changes, no background music, no subtitles, no watermark'
+    };
+
+    let S = { projects: [], todos: [] }, cur = null, sel = 0, view = 'home', ok = true, listMode = 'list', projectTab = 'podcast', openAdeganIdx = -1, newMode = 'podcast';
     try { S = JSON.parse(localStorage.getItem(KEY)) || S; } catch (e) { ok = false; }
 
     const $ = q => document.querySelector(q);
@@ -159,11 +210,23 @@
         if ($('#ct')) p.cat = $('#ct').value.trim();
         if ($('#bgMode')) p.bgMode = $('#bgMode').value;
         ['note', 'woman', 'man', 'studio', 'neg'].forEach(k => { if ($('#' + k)) p[k] = $('#' + k).value; });
+        if (p.podcast) {
+          ['topic', 'hosts', 'style', 'tone', 'duration', 'segmentsNote'].forEach(k => {
+            if ($('#pod_' + k)) p.podcast[k] = $('#pod_' + k).value;
+          });
+        }
+        if (p.sceneCfg) {
+          ['location', 'lighting', 'cameraAngle', 'expression', 'props', 'aspectRatio', 'customBg'].forEach(k => {
+            if ($('#scn_' + k)) p.sceneCfg[k] = $('#scn_' + k).value;
+          });
+        }
         const c = p.clips[sel];
         if (c) {
           if ($('#tx')) c.text = $('#tx').value;
           if ($('#vd')) c.visualDesc = $('#vd').value;
           if ($('#scn')) c.scene = $('#scn').value.trim() || '1';
+          if ($('#c_expr')) c.sceneExpr = $('#c_expr').value;
+          if ($('#c_props')) c.sceneProps = $('#c_props').value;
         }
       }
       if (ren && $('#rn')) {
@@ -198,42 +261,81 @@
     const P = () => S.projects.find(p => p.id === cur);
     function go(v, id) { view = v; if (id) { cur = id; sel = 0; S.last = id; save(); } draw(); }
 
-    const LABEL = /^[*#\s]*(?:\d+[.)]\s*)?[*\s]*(HOST|GUEST|MAN|WOMAN|WOMEN|COWOK|CEWEK)\b\s*(?:\[[^\]]*\]|\([^)]*\))?[*\s]*:[*\s]*(.*)$/i;
+    const LABEL = /^[*#\s]*(?:\d+[.)]\s*)?[*\s]*(HOST|GUEST|MAN|WOMAN|WOMEN|COWOK|CEWEK|PRIA|WANITA|ANAK|NARATOR)\b\s*(?:\[[^\]]*\]|\([^)]*\))?[*\s]*:[*\s]*(.*)$/i;
+    const SCENE_HDR = /^\[?\s*SCENE\s+(\d+)(?:\s*[-–:]\s*(.+?))?\s*\]?$/i;
     const JUNK = /^(#.*|[*\s]*\d+[.)]?[*\s]*|[-=_*]{3,})$/;
-    const role = n => /^(MAN|HOST|COWOK)$/i.test(n) ? 'MAN' : 'WOMAN';
+    const role = (n, mode = 'podcast') => {
+      if (mode === 'film') {
+        if (/^(WANITA|WOMAN|WOMEN|CEWEK|GUEST)$/i.test(n)) return 'Wanita';
+        if (/^(ANAK|CHILD|KID)$/i.test(n)) return 'Anak';
+        if (/^(NARATOR|NARRATOR)$/i.test(n)) return 'Narator';
+        return 'Pria';
+      }
+      return /^(MAN|HOST|COWOK|PRIA)$/i.test(n) ? 'HOST' : 'GUEST';
+    };
 
-    function parse(t) {
+    function parse(t, mode = 'podcast', filmChars = DEF_FILM_CHARS) {
       t = t.trim();
-      let who = 'MAN', out = [];
+      let who = mode === 'film' ? 'Pria' : 'HOST', sceneNum = '1', sceneHint = '', out = [];
+      const findCharId = (catOrName) => {
+        if (mode !== 'film') return '';
+        const found = filmChars.find(fc => fc.category.toLowerCase() === catOrName.toLowerCase() || fc.name.toLowerCase() === catOrName.toLowerCase());
+        return found ? found.id : (catOrName === 'Narator' ? 'NARATOR' : (filmChars[0]?.id || ''));
+      };
       if (/^[\[{]/.test(t)) {
         try {
           const j = JSON.parse(t);
-          return (Array.isArray(j) ? j : j.clips).map(c => ({
-            who: role(c.speaker || c.active_speaker || 'MAN'),
-            text: String(c.dialogue || c.text || ''),
-            cam: c.camera === 'two' ? 'two' : 'close',
-            shotSize: c.shot_size || 'Medium Close-Up (MCU)',
-            camAngle: c.camera_angle || 'Eye Level',
-            camMove: c.camera_movement || 'Static',
-            scene: String(c.scene || '1'),
-            visualDesc: String(c.visual_description || ''),
-            done: false
-          }));
+          return (Array.isArray(j) ? j : j.clips).map(c => {
+            const w = role(c.speaker || c.active_speaker || (mode === 'film' ? 'Pria' : 'HOST'), mode);
+            return {
+              who: w,
+              charId: findCharId(w),
+              text: String(c.dialogue || c.text || ''),
+              cam: c.camera === 'two' ? 'two' : 'close',
+              segment: c.segment || (mode === 'film' ? 'Adegan Film' : 'Pembahasan Inti'),
+              shotSize: c.shot_size || (mode === 'film' ? 'Medium Shot (MS)' : 'Medium Close-Up (MCU)'),
+              camAngle: c.camera_angle || 'Eye Level',
+              camMove: c.camera_movement || 'Static',
+              scene: String(c.scene || '1'),
+              visualDesc: String(c.visual_description || ''),
+              sceneExpr: String(c.expression || ''),
+              sceneProps: String(c.props || ''),
+              done: false
+            };
+          });
         } catch (e) {
           alert('JSON tidak terbaca.');
           return [];
         }
       }
       let lines = t.split('\n').map(l => l.trim()).filter(Boolean);
-      const first = lines.findIndex(l => LABEL.test(l));
-      if (first > 0) lines = lines.slice(first);
       lines.forEach(l => {
+        const sm = l.match(SCENE_HDR);
+        if (sm) {
+          sceneNum = sm[1];
+          sceneHint = sm[2] || '';
+          return;
+        }
         const m = l.match(LABEL);
-        if (m) { who = role(m[1]); l = m[2]; }
+        if (m) { who = role(m[1], mode); l = m[2]; }
         else if (JUNK.test(l)) return;
         const w = l.split(/\s+/).filter(Boolean);
         for (let i = 0; i < w.length; i += 22) {
-          out.push({ who, text: w.slice(i, i + 22).join(' '), cam: 'close', shotSize: 'Medium Close-Up (MCU)', camAngle: 'Eye Level', camMove: 'Static', scene: '1', visualDesc: '', done: false });
+          out.push({
+            who,
+            charId: findCharId(who),
+            text: w.slice(i, i + 22).join(' '),
+            cam: 'close',
+            segment: mode === 'film' ? (sceneHint || 'Adegan Film') : 'Pembahasan Inti',
+            shotSize: mode === 'film' ? 'Medium Shot (MS)' : 'Medium Close-Up (MCU)',
+            camAngle: 'Eye Level',
+            camMove: 'Static',
+            scene: sceneNum,
+            visualDesc: sceneHint,
+            sceneExpr: '',
+            sceneProps: '',
+            done: false
+          });
         }
       });
       return out;
@@ -255,55 +357,131 @@
     const warn = t => dur(t) > 10 ? ' ⚠ lebih dari 10 detik' : '';
     const time = n => Math.floor(n / 60) + ' menit ' + (n % 60) + ' detik';
 
-    const bgPhrase = p => {
-      if (p.bgMode === 'black') return 'Pure solid black (#000000) empty background, nothing else in background.';
-      if (p.bgMode === 'custom') return p.studio;
-      return 'Flat uniform chroma-key green screen (#00FF00) empty background, nothing else in background.';
+    const bgPhrase = (p, c) => {
+      const mode = p.bgMode || 'auto';
+      const customText = (p.sceneCfg && p.sceneCfg.customBg ? p.sceneCfg.customBg.trim() : '') || (p.studio || '').trim();
+      if (mode === 'green') return 'Flat uniform chroma-key green screen (#00FF00) empty background, nothing else in background.';
+      if (mode === 'black') return 'Pure solid black (#000000) empty background, nothing else in background.';
+      if (mode === 'custom' && customText) return `Background: ${customText}`;
+      if (customText) return `Background: ${customText}`;
+      const topicCtx = (p.podcast && p.podcast.topic ? p.podcast.topic.trim() : '') || p.name || '';
+      const locCtx = (p.sceneCfg && p.sceneCfg.location ? p.sceneCfg.location.trim() : '');
+      const segCtx = c && c.visualDesc ? c.visualDesc.trim() : '';
+      return `Background: Otomatis menyesuaikan konteks topik & perintah prompt${topicCtx ? ` ("${topicCtx}")` : ''}${locCtx ? ` di ${locCtx}` : ''}${segCtx ? ` (${segCtx})` : ''}.`;
     };
 
     const asJson = (p, c, i) => ({
       no: i + 1,
       scene: c.scene || '1',
+      segment: c.segment || 'Pembahasan Inti',
       speaker: c.who,
       framing: c.cam,
       shot_size: c.shotSize || 'Medium Close-Up (MCU)',
-      camera_angle: c.camAngle || 'Eye Level',
+      camera_angle: c.camAngle || (p.sceneCfg && p.sceneCfg.cameraAngle) || 'Eye Level',
       camera_movement: c.camMove || 'Static',
       visual_description: c.visualDesc || '',
-      background: p.bgMode || 'green',
+      expression: c.sceneExpr || (p.sceneCfg && p.sceneCfg.expression) || '',
+      props: c.sceneProps || (p.sceneCfg && p.sceneCfg.props) || '',
+      background: p.bgMode || 'auto',
       duration_seconds: dur(c.text),
       dialogue: c.text,
+      prompt_podcast: promptPodcast(p, c),
+      prompt_adegan: promptAdegan(p, c),
       prompt: prompt(p, c),
       negative_prompt: p.neg
     });
 
-    function prompt(p, c) {
-      const me = c.who === 'MAN' ? p.man : p.woman;
-      const other = c.who === 'MAN' ? 'Women+Left' : 'Man+Right';
+    function getCharDesc(p, c) {
+      if (p.mode === 'film') {
+        const fc = (p.filmChars || []).find(x => x.id === c.charId)
+          || (p.filmChars || []).find(x => x.category === c.who || x.name === c.who);
+        if (fc) return { label: `${fc.name} (${fc.category})`, desc: `${fc.name} (${fc.category}): ${fc.desc}` };
+        return { label: c.who || 'Narator', desc: c.who === 'Narator' ? 'Voiceover narrator (off-screen)' : (c.who || 'Karakter Film') };
+      }
+      const isHost = c.who === 'HOST' || c.who === 'MAN';
+      return {
+        label: isHost ? 'HOST' : 'GUEST',
+        desc: isHost ? p.man : p.woman
+      };
+    }
+
+    function promptPodcast(p, c) {
+      const ch = getCharDesc(p, c);
+      if (p.mode === 'film') {
+        return [
+          `[AUDIO / DIALOG FILM]`,
+          `Scene ${c.scene || '1'} | Karakter: ${ch.label}`,
+          `Durasi: ±${dur(c.text)} detik`,
+          `Dialog / Narasi Indonesia: "${c.text}"`
+        ].join('\n');
+      }
+      const pod = p.podcast || DEF_PODCAST;
+      return [
+        `[PODCAST AUDIO & DIALOG]`,
+        `Topik: ${pod.topic || p.name || '-'}`,
+        `Host / Karakter: ${pod.hosts || '2 Host (HOST & GUEST)'}`,
+        `Gaya Bahasa: ${pod.style || 'Santai & Mengalir'} | Nada/Intonasi: ${pod.tone || 'Hangat & Antusias'}`,
+        `Segmen: ${c.segment || 'Pembahasan Inti'} | Target Durasi: ±${dur(c.text)} detik (${pod.duration || 'Maks 10 detik'})`,
+        `Pembicara Aktif: ${ch.label}`,
+        `Dialog Indonesia (natural, lip-sync akurat): "${c.text}"`
+      ].join('\n');
+    }
+
+    function promptAdegan(p, c) {
+      const sc = p.sceneCfg || DEF_SCENE;
+      const ch = getCharDesc(p, c);
       const shotSize = c.shotSize || 'Medium Close-Up (MCU)';
-      const camAngle = c.camAngle || 'Eye Level';
+      const camAngle = c.camAngle || sc.cameraAngle || 'Eye Level';
       const camMove = c.camMove || 'Static';
       const isStatic = camMove === 'Static';
       const isOTS = camAngle.includes('Over-the-Shoulder');
       const moveText = isStatic ? 'Static locked-off camera, zero zoom, zero camera movement.' : `Camera movement: ${camMove}.`;
-      const camLine = c.cam === 'close' && !isOTS
-        ? `${shotSize}, ${camAngle}, of ONLY ${c.who === 'MAN' ? 'Man+Right' : 'Women+Left'}. ${moveText}`
-        : `${shotSize}, ${camAngle}, keeping BOTH Women+Left (left) and Man+Right (right) in frame. ONLY ${c.who === 'MAN' ? 'Man+Right' : 'Women+Left'} speaks, ${other} listens silently with mouth closed. ${moveText}`;
       const baseNeg = isStatic
         ? p.neg
         : p.neg.replace(/\bno zoom in,\s*|\bno zoom out,\s*|\bno dolly zoom,\s*|\bno camera pan or tilt,\s*|\bno handheld shake,\s*/gi, '');
+      const expr = c.sceneExpr || sc.expression;
+      const props = c.sceneProps || sc.props;
+
+      if (p.mode === 'film') {
+        const camLine = `${shotSize}, ${camAngle}, Scene ${c.scene || '1'}. ${moveText}`;
+        return [
+          `[ADEGAN FILM — VISUAL & KAMERA]`,
+          camLine,
+          `Lokasi: ${sc.location || 'Lokasi menyesuaikan adegan'} | Lighting: ${sc.lighting || 'Cinematic Natural Lighting'} | Aspect Ratio: ${sc.aspectRatio || '16:9'}`,
+          ch.desc,
+          expr ? `Ekspresi: ${expr}` : '',
+          props ? `Properti: ${props}` : '',
+          c.visualDesc ? `Aksi / Deskripsi Adegan: ${c.visualDesc}` : '',
+          bgPhrase(p, c),
+          `Negative prompt: ${baseNeg}`
+        ].filter(Boolean).join('\n');
+      }
+
+      const isHost = c.who === 'HOST' || c.who === 'MAN';
+      const otherLabel = isHost ? 'GUEST' : 'HOST';
+      const otherDesc = isHost ? p.woman : p.man;
+      const camLine = c.cam === 'close' && !isOTS
+        ? `${shotSize}, ${camAngle}, of ONLY ${ch.label}. ${moveText}`
+        : `${shotSize}, ${camAngle}, keeping BOTH HOST and GUEST in frame. ONLY ${ch.label} speaks, ${otherLabel} listens silently with mouth closed. ${moveText}`;
       const soloNeg = c.cam === 'close' && !isOTS
         ? 'no second person, no shoulder or head on edge of frame, no over-the-shoulder shot'
         : 'no single-person crop, never remove either character from frame, listener must stay silent';
       return [
+        `[ADEGAN VISUAL & KAMERA]`,
         camLine,
-        me,
-        (c.cam === 'two' || isOTS) ? (c.who === 'MAN' ? p.woman : p.man) : '',
-        c.visualDesc ? `Visual action: ${c.visualDesc}` : '',
-        bgPhrase(p),
-        `Spoken Indonesian dialogue, natural delivery and accurate lip-sync (max 10s): "${c.text}"`,
+        `Lokasi: ${sc.location || 'Studio Podcast'} | Lighting: ${sc.lighting || 'Warm Soft Studio Lighting'} | Aspect Ratio: ${sc.aspectRatio || '16:9'}`,
+        ch.desc,
+        (c.cam === 'two' || isOTS) ? otherDesc : '',
+        expr ? `Ekspresi: ${expr}` : '',
+        props ? `Properti: ${props}` : '',
+        c.visualDesc ? `Aksi / Deskripsi Adegan: ${c.visualDesc}` : '',
+        bgPhrase(p, c),
         `Negative prompt: ${baseNeg}, ${soloNeg}`
       ].filter(Boolean).join('\n');
+    }
+
+    function prompt(p, c) {
+      return `${promptAdegan(p, c)}\n\n${promptPodcast(p, c)}`;
     }
 
     async function copy(t, b) {
@@ -499,7 +677,13 @@
     }
 
     function prep(p) {
-      if (!p.bgMode) p.bgMode = 'green';
+      if (!p.mode) p.mode = 'podcast';
+      if (!p.bgMode) p.bgMode = 'auto';
+      p.podcast = Object.assign({}, DEF_PODCAST, p.podcast || {});
+      if (!p.podcast.topic && p.name) p.podcast.topic = p.name;
+      p.sceneCfg = Object.assign({}, DEF_SCENE, p.sceneCfg || {});
+      if (!Array.isArray(p.filmChars) || !p.filmChars.length) p.filmChars = DEF_FILM_CHARS.map(x => ({ ...x }));
+      if (typeof p.filmDraft !== 'string') p.filmDraft = '';
       if (!p.sheets) { p.sheets = [{ title: 'Lembar 1', clips: p.clips || [] }]; delete p.clips; }
       if (!Object.getOwnPropertyDescriptor(p, 'clips')) {
         Object.defineProperty(p, 'clips', {
@@ -509,6 +693,12 @@
         });
       }
       if (!p.sheets[p.si]) p.si = 0;
+      if (p.mode === 'podcast') {
+        p.clips.forEach(c => {
+          if (c.who === 'MAN') c.who = 'HOST';
+          else if (c.who === 'WOMAN') c.who = 'GUEST';
+        });
+      }
     }
 
     const sheetBox = p => `<h3>Lembar kerja (${p.sheets.length} judul konten)</h3>
@@ -528,38 +718,58 @@
     }
 
     function drawNew(m) {
-      m.innerHTML = `<div class="sheet"><div class="hero"><h1>Satu Ide Anda,<br>Siap Jadi <em>20 Konten!</em></h1><p class="dim">Studio Prompt membantu Anda memecah satu tema jadi banyak judul, lalu menyusun prompt video untuk tiap klipnya.</p></div>
-        <label for="nm">Nama project</label><input id="nm" placeholder="Contoh: Tasawuf Transformatif">
+      const isFilm = newMode === 'film';
+      m.innerHTML = `<div class="sheet"><div class="hero"><h1>Pilih Jalur Project:<br><em>Podcast</em> atau <em>Film</em></h1><p class="dim">Jalur Podcast khusus untuk dialog <b>Host &amp; Guest</b>. Jalur Film untuk <b>Adegan, Karakter (Pria, Wanita, Anak)</b>, dan <b>Pemecah Draft Adegan</b>.</p></div>
+        <div class="grid2" style="margin:14px 0">
+          <button type="button" id="pick-pod" class="card ${!isFilm ? 'on' : ''}" style="text-align:center;padding:14px"><b>🎙️ Jalur Podcast</b><br><span class="dim" style="font-size:12px">Khusus Host &amp; Guest</span></button>
+          <button type="button" id="pick-film" class="card ${isFilm ? 'on' : ''}" style="text-align:center;padding:14px"><b>🎬 Jalur Film</b><br><span class="dim" style="font-size:12px">Adegan, Karakter (Pria/Wanita/Anak) &amp; Draft</span></button>
+        </div>
+        <label for="nm">Nama project</label><input id="nm" placeholder="${isFilm ? 'Contoh: Film Pendek — Pulang Sebelum Senja' : 'Contoh: Podcast Tasawuf Transformatif'}">
         <label for="nc">Kategori (opsional)</label><input id="nc" list="cats">${catList()}
         <label for="nbg">Latar Belakang Default</label>
-        <select id="nbg"><option value="green">Green Screen (#00FF00)</option><option value="black">Hitam Polos (#000000)</option><option value="custom">Custom Studio</option></select>
-        <label for="jd">Judul konten, satu per baris</label><textarea id="jd" rows="6" placeholder="Boleh sampai 20 judul atau lebih. Bisa juga ditambah nanti."></textarea>
+        <select id="nbg"><option value="auto" selected>Otomatis (Mengikuti perintah prompt)</option><option value="green">Green Screen (#00FF00)</option><option value="black">Hitam Polos (#000000)</option><option value="custom">Custom</option></select>
+        <label for="jd">${isFilm ? 'Judul Scene / Episode, satu per baris' : 'Judul konten, satu per baris'}</label><textarea id="jd" rows="4" placeholder="Boleh sampai 20 judul atau lebih. Bisa juga ditambah nanti."></textarea>
         <button class="soft" id="pj" style="margin-top:6px">Salin prompt untuk cari 20 judul</button>
-        <label for="nf">Naskah lembar pertama (opsional): impor .docx, .txt, atau .json</label><input type="file" id="nf" accept=".docx,.doc,.txt,.json">
-        <textarea id="sc" rows="6" aria-label="Naskah lembar pertama" placeholder="HOST: …&#10;GUEST: … (atau MAN: / WOMAN:)"></textarea>
-        <p class="hero" style="margin-top:16px"><button class="pill" id="mk">Buat project</button></p></div>`;
+        <div class="row between" style="margin-top:12px">
+          <label for="nf" style="margin:0">${isFilm ? 'Draft Adegan / Skenario (otomatis dipecah jadi shot ≤10s)' : 'Naskah Podcast (HOST: & GUEST:)'}: impor .docx, .txt, atau .json</label>
+          ${isFilm ? '<button type="button" class="soft" id="load-draft" style="padding:4px 10px;font-size:12px">Muat Contoh Draft Adegan</button>' : ''}
+        </div>
+        <input type="file" id="nf" accept=".docx,.doc,.txt,.json" style="margin-top:6px">
+        <textarea id="sc" rows="6" aria-label="Naskah atau draft adegan" placeholder="${isFilm ? '[SCENE 1 - Opening]\nPRIA: ...\nWANITA: ...\nANAK: ...' : 'HOST: …\nGUEST: …'}"></textarea>
+        <p class="hero" style="margin-top:16px"><button class="pill" id="mk">Buat Project ${isFilm ? 'Film' : 'Podcast'}</button></p></div>`;
 
+      $('#pick-pod').onclick = () => { newMode = 'podcast'; draw(); };
+      $('#pick-film').onclick = () => { newMode = 'film'; draw(); };
+      if ($('#load-draft')) $('#load-draft').onclick = () => { $('#sc').value = FILM_DRAFT_SAMPLE; };
       bindDoc('#nf', '#sc');
-      $('#pj').onclick = e => copy('Buatkan 20 judul konten video podcast bahasa Indonesia tentang "' + ($('#nm').value.trim() || '[tema]') + '". Tulis satu judul per baris, tanpa nomor dan tanpa penjelasan.', e.target);
+      $('#pj').onclick = e => copy(`Buatkan 20 judul ${isFilm ? 'adegan film pendek' : 'konten video podcast'} bahasa Indonesia tentang "` + ($('#nm').value.trim() || '[tema]') + '". Tulis satu judul per baris, tanpa nomor dan tanpa penjelasan.', e.target);
       $('#mk').onclick = () => {
         const name = $('#nm').value.trim();
         if (!name) return alert('Isi nama project dulu.');
         const titles = $('#jd').value.split('\n').map(t => t.replace(/^\s*(\d+[.)]|[-*•])\s*/, '').trim()).filter(Boolean);
-        if (!titles.length) titles.push('Konten 1');
+        if (!titles.length) titles.push(isFilm ? 'Scene 1' : 'Konten 1');
+        const filmChars = DEF_FILM_CHARS.map(x => ({ ...x }));
+        const rawScript = $('#sc').value;
         const n = {
           id: 'p' + Date.now(),
+          mode: newMode,
           name,
           note: '',
           cat: $('#nc').value.trim(),
           arch: false,
           si: 0,
-          sheets: titles.map((title, i) => ({ title, clips: i ? [] : parse($('#sc').value) })),
+          sheets: titles.map((title, i) => ({ title, clips: i ? [] : parse(rawScript, newMode, filmChars) })),
           ...DEF,
+          podcast: { ...DEF_PODCAST, topic: name, hosts: '2 Host (HOST & GUEST)' },
+          sceneCfg: { ...DEF_SCENE, location: isFilm ? 'Lokasi mengikuti konteks adegan' : 'Studio Podcast Minimalis' },
+          filmChars,
+          filmDraft: isFilm ? rawScript : '',
           bgMode: $('#nbg').value
         };
         prep(n);
         S.projects.unshift(n);
         kat = '';
+        projectTab = isFilm ? 'adegan' : 'podcast';
         save();
         go('project', n.id);
       };
@@ -571,56 +781,213 @@
       const m = $('main'), r = $('#rc'), p = P();
 
       if (view === 'project' && p) {
+        const isFilm = p.mode === 'film';
+        if (!isFilm && !['podcast', 'adegan'].includes(projectTab)) projectTab = 'podcast';
+        if (isFilm && !['adegan', 'karakter', 'draft'].includes(projectTab)) projectTab = 'adegan';
         const c = p.clips[sel];
-        m.innerHTML = `<div class="row between"><h1>${esc(p.name)}</h1><span class="row"><button class="soft" id="ja">Salin semua JSON</button><button class="soft" data-a="parch" data-i="${p.id}">${p.arch ? 'Pulihkan' : 'Arsipkan'}</button><button class="soft" data-a="pdel" data-i="${p.id}">Hapus project</button></span></div>
-          <div class="dim">${p.clips.filter(x => x.done).length} dari ${p.clips.length} klip selesai. Perkiraan durasi total ${time(p.clips.reduce((a, x) => a + dur(x.text), 0))}</div>
+        const pod = p.podcast;
+        const sc = p.sceneCfg;
+        const filmCharOpts = () => [
+          ...p.filmChars.map(fc => `<option value="${esc(fc.id)}">${esc(fc.name)} (${esc(fc.category)})</option>`),
+          `<option value="NARATOR">Narator (Voiceover)</option>`
+        ].join('');
+
+        const renderInlineAdegan = (x, i) => {
+          const isOpen = openAdeganIdx === i;
+          const summaryParts = [
+            x.shotSize || 'MCU',
+            x.camAngle || sc.cameraAngle || 'Eye Level',
+            x.camMove || 'Static',
+            x.sceneExpr || sc.expression || '',
+            x.visualDesc || ''
+          ].filter(Boolean).join(' • ');
+          return `<div class="adegan-slot">
+            <div class="adegan-slot-head">
+              <span>🎬 <b>Adegan:</b> ${esc(summaryParts || 'Belum diatur')}</span>
+              <button type="button" class="soft" data-ade="${i}" style="padding:3px 9px;font-size:11px">${isOpen ? 'Tutup Edit' : 'Edit Adegan'}</button>
+            </div>
+            ${isOpen ? `<div class="adegan-inline" data-inline-idx="${i}">
+              <div class="grid2">
+                <div><label style="margin:2px 0">Preset Cepat Adegan</label><select data-in="preset"><option value="">-- Pilih Preset Cepat --</option>${SCENE_PRESETS.map((pr, pi) => `<option value="${pi}">${esc(pr.label)}</option>`).join('')}</select></div>
+                ${isFilm
+                  ? `<div><label style="margin:2px 0">Karakter (Pria/Wanita/Anak)</label><select data-in="charId">${p.filmChars.map(fc => `<option value="${esc(fc.id)}" ${x.charId === fc.id ? 'selected' : ''}>${esc(fc.name)} (${esc(fc.category)})</option>`).join('')}<option value="NARATOR" ${x.charId === 'NARATOR' ? 'selected' : ''}>Narator</option></select></div>`
+                  : `<div><label style="margin:2px 0">Segmen Podcast</label><select data-in="segment">${SEGMENTS.map(sg => `<option value="${esc(sg)}" ${(x.segment || 'Pembahasan Inti') === sg ? 'selected' : ''}>${esc(sg)}</option>`).join('')}</select></div>`
+                }
+              </div>
+              <div class="grid2">
+                <div><label style="margin:2px 0">Shot Size</label><select data-in="shotSize">${SHOT_SIZES.map(([v]) => `<option value="${esc(v)}" ${(x.shotSize || 'Medium Close-Up (MCU)') === v ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select></div>
+                <div><label style="margin:2px 0">Camera Angle</label><select data-in="camAngle">${CAM_ANGLES.map(([v]) => `<option value="${esc(v)}" ${(x.camAngle || 'Eye Level') === v ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select></div>
+              </div>
+              <div class="grid2">
+                <div><label style="margin:2px 0">Ekspresi</label><input data-in="sceneExpr" value="${esc(x.sceneExpr || '')}" placeholder="Contoh: Tegas, tersenyum hangat..."></div>
+                <div><label style="margin:2px 0">Properti</label><input data-in="sceneProps" value="${esc(x.sceneProps || '')}" placeholder="Contoh: Mic boom, laptop, kopi..."></div>
+              </div>
+              <div><label style="margin:2px 0">Deskripsi Adegan / Aksi Visual (bebas edit)</label><textarea data-in="visualDesc" rows="2" placeholder="Tulis aksi visual, gestur, posisi, atau detail adegan...">${esc(x.visualDesc || '')}</textarea></div>
+            </div>` : ''}
+          </div>`;
+        };
+
+        m.innerHTML = `<div class="row between"><div><span class="seg-badge">${isFilm ? '🎬 Jalur Film' : '🎙️ Jalur Podcast'}</span><h1 style="margin-top:4px">${esc(p.name)}</h1></div><span class="row"><button class="soft" id="ja">Salin semua JSON</button><button class="soft" data-a="parch" data-i="${p.id}">${p.arch ? 'Pulihkan' : 'Arsipkan'}</button><button class="soft" data-a="pdel" data-i="${p.id}">Hapus project</button></span></div>
+          <div class="dim">${p.clips.filter(x => x.done).length} dari ${p.clips.length} ${isFilm ? 'adegan' : 'segmen'} selesai. Perkiraan durasi total ${time(p.clips.reduce((a, x) => a + dur(x.text), 0))}</div>
+          <div class="row" style="margin-top:10px">
+            <button type="button" class="soft" id="copy-all-pod">${isFilm ? 'Salin Dialog/Audio' : 'Salin Prompt Podcast'}</button>
+            <button type="button" class="soft" id="copy-all-adg">Salin Prompt Adegan</button>
+            <button type="button" class="main" id="copy-all-cmb">Salin Semua (Gabungan)</button>
+          </div>
           <label for="ct">Kategori</label><input id="ct" list="cats" value="${esc(p.cat)}" placeholder="Contoh: Part 1">${catList()}
           ${sheetBox(p)}
+          <div class="tabs" role="tablist">
+            ${isFilm ? `
+              <button type="button" id="tab-adg" class="tab-btn ${projectTab === 'adegan' ? 'on' : ''}">🎬 Adegan &amp; Kamera</button>
+              <button type="button" id="tab-kar" class="tab-btn ${projectTab === 'karakter' ? 'on' : ''}">👥 Karakter (Pria / Wanita / Anak)</button>
+              <button type="button" id="tab-drf" class="tab-btn ${projectTab === 'draft' ? 'on' : ''}">📝 Draft &amp; Pecah Adegan</button>
+            ` : `
+              <button type="button" id="tab-pod" class="tab-btn ${projectTab === 'podcast' ? 'on' : ''}">🎙️ Podcast (Host &amp; Guest)</button>
+              <button type="button" id="tab-adg" class="tab-btn ${projectTab === 'adegan' ? 'on' : ''}">🎬 Adegan (Visual &amp; Kamera)</button>
+            `}
+          </div>
+
+          ${!isFilm && projectTab === 'podcast' ? `
+            <div class="box" style="margin-top:0">
+              <b>Pengaturan Podcast (Khusus Host &amp; Guest)</b>
+              <div class="grid2">
+                <div><label for="pod_topic">Topik Podcast</label><input id="pod_topic" value="${esc(pod.topic)}" placeholder="Contoh: Tasawuf di Era AI"></div>
+                <div><label for="pod_hosts">Host &amp; Guest</label><input id="pod_hosts" value="${esc(pod.hosts)}" placeholder="HOST & GUEST"></div>
+                <div><label for="pod_style">Gaya Bahasa</label><input id="pod_style" value="${esc(pod.style)}" placeholder="Santai, Formal, Semi-Formal..."></div>
+                <div><label for="pod_tone">Nada Bicara / Intonasi</label><input id="pod_tone" value="${esc(pod.tone)}" placeholder="Hangat, Kritis, Enerjik..."></div>
+                <div><label for="pod_duration">Durasi Target</label><input id="pod_duration" value="${esc(pod.duration)}" placeholder="Maks 10 detik/klip"></div>
+                <div><label for="pod_segmentsNote">Pembagian Segmen</label><input id="pod_segmentsNote" value="${esc(pod.segmentsNote)}" placeholder="Intro, Pembahasan Inti, Tanya Jawab/Debat, Outro"></div>
+              </div>
+            </div>
+          ` : ''}
+
+          ${projectTab === 'adegan' ? `
+            <div class="box" style="margin-top:0">
+              <b>Pengaturan Adegan (Visual &amp; Kamera)</b>
+              <div class="grid2">
+                <div><label for="scn_location">${isFilm ? 'Lokasi Adegan Default' : 'Lokasi Studio'}</label><input id="scn_location" value="${esc(sc.location)}" placeholder="Studio Podcast Minimalis"></div>
+                <div>
+                  <label for="bgMode">Background</label>
+                  <select id="bgMode">
+                    <option value="auto" ${p.bgMode === 'auto' ? 'selected' : ''}>Otomatis (Mengikuti perintah prompt)</option>
+                    <option value="green" ${p.bgMode === 'green' ? 'selected' : ''}>Green Screen (#00FF00)</option>
+                    <option value="black" ${p.bgMode === 'black' ? 'selected' : ''}>Hitam Polos (#000000)</option>
+                    <option value="custom" ${p.bgMode === 'custom' ? 'selected' : ''}>Custom (Tulis Manual)</option>
+                  </select>
+                </div>
+                <div><label for="scn_lighting">Lighting (Pencahayaan)</label><input id="scn_lighting" value="${esc(sc.lighting)}" placeholder="Warm Soft Studio Lighting"></div>
+                <div>
+                  <label for="scn_cameraAngle">Camera Angle Default</label>
+                  <select id="scn_cameraAngle">${CAM_ANGLES.map(([v]) => `<option value="${esc(v)}" ${sc.cameraAngle === v ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select>
+                </div>
+                <div><label for="scn_expression">Ekspresi Default</label><input id="scn_expression" value="${esc(sc.expression)}" placeholder="Ramah & Ekspresif"></div>
+                <div><label for="scn_props">Properti</label><input id="scn_props" value="${esc(sc.props)}" placeholder="Mic condenser, meja kayu, laptop"></div>
+                <div>
+                  <label for="scn_aspectRatio">Aspect Ratio</label>
+                  <select id="scn_aspectRatio">${ASPECT_RATIOS.map(v => `<option value="${esc(v)}" ${sc.aspectRatio === v ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select>
+                </div>
+                <div><label for="scn_customBg">Background Manual (Opsional — kosongkan untuk Otomatis)</label><input id="scn_customBg" value="${esc(sc.customBg || '')}" placeholder="Kosong = Otomatis ikuti prompt"></div>
+              </div>
+              <div style="margin-top:8px">
+                ${!isFilm ? [['woman', 'Karakter GUEST (Wanita)'], ['man', 'Karakter HOST (Pria)']].map(([k, n]) => `<label for="${k}">${n}</label><textarea id="${k}" rows="2">${esc(p[k])}</textarea>`).join('') : ''}
+                <label for="neg">Negative prompt</label><textarea id="neg" rows="2">${esc(p.neg)}</textarea>
+              </div>
+            </div>
+          ` : ''}
+
+          ${isFilm && projectTab === 'karakter' ? `
+            <div class="box" style="margin-top:0">
+              <div class="row between"><b>Karakter Film (Pria / Wanita / Anak — Bisa Diedit)</b><button type="button" class="main" id="add-fchar" style="padding:5px 12px;font-size:12px">+ Tambah Karakter</button></div>
+              <div style="margin-top:10px;display:grid;gap:10px">
+                ${p.filmChars.map((fc, fi) => `<div class="card" data-fchar="${fi}">
+                  <div class="grid2">
+                    <div><label style="margin:2px 0">Kategori</label><select data-fc="category">${CHAR_CATS.map(ct => `<option value="${ct}" ${fc.category === ct ? 'selected' : ''}>${ct}</option>`).join('')}</select></div>
+                    <div><label style="margin:2px 0">Nama Karakter</label><input data-fc="name" value="${esc(fc.name)}" placeholder="Nama tokoh"></div>
+                  </div>
+                  <label style="margin:6px 0 2px">Deskripsi Visual / Pakaian / Ciri Fisik</label>
+                  <textarea data-fc="desc" rows="2">${esc(fc.desc)}</textarea>
+                  <div class="row" style="margin-top:6px;justify-content:flex-end"><button type="button" class="soft" data-fcdel="${fi}" style="color:#f0605c;padding:4px 10px;font-size:12px">Hapus Karakter</button></div>
+                </div>`).join('')}
+              </div>
+            </div>
+          ` : ''}
+
+          ${isFilm && projectTab === 'draft' ? `
+            <div class="box" style="margin-top:0">
+              <div class="row between"><b>Draft Skenario &amp; Pemecah Adegan Film</b><button type="button" class="soft" id="fill-film-draft" style="padding:4px 10px;font-size:12px">Muat Contoh Draft</button></div>
+              <p class="dim" style="font-size:12px;margin:6px 0">Tulis draft cerita atau gunakan label <code>[SCENE 1 - ...]</code>, <code>PRIA:</code>, <code>WANITA:</code>, <code>ANAK:</code>, lalu klik <b>Pecah Draft Jadi Adegan</b> (otomatis terpecah per ≤10 detik).</p>
+              <textarea id="film_draft_ta" rows="7" placeholder="[SCENE 1 - Opening]\nPRIA: ...\nWANITA: ...\nANAK: ...">${esc(p.filmDraft || '')}</textarea>
+              <div class="row" style="margin-top:8px">
+                <button type="button" class="main" id="split-append">Pecah &amp; Tambahkan ke Adegan</button>
+                <button type="button" class="soft" id="split-replace">Pecah &amp; Ganti Semua Adegan</button>
+              </div>
+            </div>
+          ` : ''}
+
           <div class="row between" style="margin:24px 0 8px">
-            <h3 style="margin:0">Klip (${p.clips.length})</h3>
+            <h3 style="margin:0">${isFilm ? 'Daftar Adegan' : 'Segmen &amp; Adegan'} (${p.clips.length})</h3>
             <span class="row">
-              <button type="button" id="vm-list" class="chip ${listMode === 'list' ? 'on' : ''}" style="margin:0">Daftar Klip</button>
+              <button type="button" id="vm-list" class="chip ${listMode === 'list' ? 'on' : ''}" style="margin:0">Daftar</button>
               <button type="button" id="vm-table" class="chip ${listMode === 'table' ? 'on' : ''}" style="margin:0">Tabel Shot List</button>
-              <button type="button" data-a="cadd" data-i="-1" aria-label="Tambah klip baru di awal" title="Tambah klip baru"></button>
+              <button type="button" data-a="cadd" data-i="-1" aria-label="Tambah baru di awal" title="Tambah baru"></button>
             </span>
           </div>
-          ${!p.clips.length ? '<p class="dim">Belum ada klip di lembar ini.</p>' : (listMode === 'table'
-            ? `<div class="shot-table-wrap"><table class="shot-table"><thead><tr><th>No.</th><th>Scene</th><th>Shot Size</th><th>Camera Angle</th><th>Pergerakan Kamera</th><th>Deskripsi Visual / Aksi</th></tr></thead><tbody>${p.clips.map((x, i) => `<tr class="${i === sel ? 'on' : ''}" data-c="${i}"><td>${i + 1}</td><td>${esc(x.scene || '1')}</td><td>${esc(x.shotSize || 'Medium Close-Up (MCU)')}</td><td>${esc(x.camAngle || 'Eye Level')}</td><td>${esc(x.camMove || 'Static')}</td><td><b>${x.who}:</b> ${esc(x.visualDesc || x.text)}</td></tr>`).join('')}</tbody></table></div>`
-            : p.clips.map((x, i) => `<div class="clip-row"><button class="clip ${i === sel ? 'on' : ''}" data-c="${i}"><span class="dim">${i + 1}. ${x.who} • ${esc(x.shotSize || 'MCU')} • ${esc(x.camAngle || 'Eye Level')} • ${esc(x.camMove || 'Static')}${x.done ? ' ✓ selesai' : ''}, ±${dur(x.text)} detik${warn(x.text)}</span><br>${esc(x.text)}</button><span class="clip-acts"><button type="button" data-a="cadd" data-i="${i}" aria-label="Tambah klip di bawahnya" title="Tambah klip baru di bawahnya"></button><button type="button" data-a="cdel" data-i="${i}" aria-label="Hapus klip" title="Hapus klip"></button></span></div>`).join(''))}
+          ${!p.clips.length ? '<p class="dim">Belum ada adegan/segmen di lembar ini. Tambahkan naskah di bawah atau klik tombol +.</p>' : (listMode === 'table'
+            ? `<div class="shot-table-wrap"><table class="shot-table"><thead><tr><th>No.</th><th>Scene</th><th>${isFilm ? 'Karakter' : 'Segmen'}</th><th>Shot Size</th><th>Camera Angle</th><th>Pergerakan Kamera</th><th>Deskripsi Visual / Aksi</th></tr></thead><tbody>${p.clips.map((x, i) => `<tr class="${i === sel ? 'on' : ''}" data-c="${i}"><td>${i + 1}</td><td>${esc(x.scene || '1')}</td><td>${esc(isFilm ? getCharDesc(p, x).label : (x.segment || 'Pembahasan Inti'))}</td><td>${esc(x.shotSize || 'Medium Close-Up (MCU)')}</td><td>${esc(x.camAngle || 'Eye Level')}</td><td>${esc(x.camMove || 'Static')}</td><td><b>${esc(x.who)}:</b> ${esc(x.visualDesc || x.text)}</td></tr>`).join('')}</tbody></table></div>`
+            : p.clips.map((x, i) => `<div class="clip-row" style="display:block;padding:6px 0">
+                <div style="display:flex;align-items:center">
+                  <button class="clip ${i === sel ? 'on' : ''}" data-c="${i}"><span class="seg-badge">${esc(isFilm ? `Scene ${x.scene || '1'} • ${getCharDesc(p, x).label}` : (x.segment || 'Pembahasan Inti'))}</span> <span class="dim">${i + 1}. ${esc(x.who)}${x.done ? ' ✓ selesai' : ''}, ±${dur(x.text)} detik${warn(x.text)}</span><br>${esc(x.text)}</button>
+                </div>
+                ${renderInlineAdegan(x, i)}
+                <span class="clip-acts"><button type="button" data-a="cadd" data-i="${i}" aria-label="Tambah di bawahnya" title="Tambah baru di bawahnya"></button><button type="button" data-a="cdel" data-i="${i}" aria-label="Hapus" title="Hapus"></button></span>
+              </div>`).join(''))}
+
           <h3>Tambah naskah</h3>
           <label for="mf">Impor naskah dari file (.docx, .txt, atau .json)</label><input type="file" id="mf" accept=".docx,.doc,.txt,.json">
-          <textarea id="more" rows="3" placeholder="HOST: …&#10;GUEST: …"></textarea>
-          <button class="soft" id="add" style="margin-top:8px">Tambah klip</button>
-          <h3>Catatan</h3><textarea id="note" rows="4">${esc(p.note)}</textarea>
-          <h3>Karakter, Latar &amp; Negative Prompt</h3>
-          <label for="bgMode">Latar Belakang</label>
-          <select id="bgMode">
-            <option value="green" ${p.bgMode === 'green' ? 'selected' : ''}>Green Screen (#00FF00)</option>
-            <option value="black" ${p.bgMode === 'black' ? 'selected' : ''}>Hitam Polos (#000000)</option>
-            <option value="custom" ${p.bgMode === 'custom' ? 'selected' : ''}>Custom Studio (pakai kolom Studio di bawah)</option>
-          </select>
-          ${[['woman', 'Woman (Women+Left)'], ['man', 'Man (Man+Right)'], ['studio', 'Custom Studio'], ['neg', 'Negative prompt']].map(([k, n]) => `<label for="${k}">${n}</label><textarea id="${k}" rows="2">${esc(p[k])}</textarea>`).join('')}`;
+          <textarea id="more" rows="3" placeholder="${isFilm ? 'PRIA: …\nWANITA: …\nANAK: …' : 'HOST: …\nGUEST: …'}"></textarea>
+          <button class="soft" id="add" style="margin-top:8px">Tambah ke daftar</button>
+          <h3>Catatan</h3><textarea id="note" rows="4">${esc(p.note)}</textarea>`;
 
         r.innerHTML = c
-          ? `<h2>Klip ${sel + 1}</h2>
+          ? `<h2>${isFilm ? 'Adegan' : 'Segmen'} ${sel + 1}</h2>
             <div class="grid2">
-              <div><label for="who">Pembicara</label><select id="who"><option>MAN</option><option>WOMAN</option></select></div>
-              <div><label for="scn">Scene</label><input id="scn" value="${esc(c.scene || '1')}" placeholder="1"></div>
+              ${isFilm
+                ? `<div><label for="c_charId">Karakter (Pria/Wanita/Anak)</label><select id="c_charId">${filmCharOpts()}</select></div>`
+                : `<div><label for="who">Pembicara</label><select id="who"><option value="HOST">HOST</option><option value="GUEST">GUEST</option></select></div>`
+              }
+              <div><label for="c_seg">${isFilm ? 'Jenis Adegan' : 'Segmen'}</label>${isFilm
+                ? `<input id="c_seg" value="${esc(c.segment || 'Adegan Film')}" placeholder="Opening / Konflik / Klimaks">`
+                : `<select id="c_seg">${SEGMENTS.map(sg => `<option value="${esc(sg)}">${esc(sg)}</option>`).join('')}</select>`
+              }</div>
             </div>
-            <label for="cam">Framing Karakter</label><select id="cam"><option value="close">Solo (1 Karakter)</option><option value="two">Two-Shot (2 Karakter)</option></select>
+            <div class="grid2">
+              <div><label for="scn">Scene</label><input id="scn" value="${esc(c.scene || '1')}" placeholder="1"></div>
+              ${!isFilm ? `<div><label for="cam">Framing Karakter</label><select id="cam"><option value="close">Solo (1 Karakter)</option><option value="two">Two-Shot (2 Karakter)</option></select></div>` : `<div><label for="camMove">Pergerakan Kamera</label><select id="camMove">${CAM_MOVES.map(v => `<option value="${esc(v)}">${esc(v)}</option>`).join('')}</select></div>`}
+            </div>
             <label for="shotSize">Ukuran Gambar (Shot Size)</label>
             <select id="shotSize">${SHOT_SIZES.map(([v, l]) => `<option value="${esc(v)}">${esc(l)}</option>`).join('')}</select>
             <label for="camAngle">Sudut Pengambilan (Camera Angle)</label>
             <select id="camAngle">${CAM_ANGLES.map(([v, l]) => `<option value="${esc(v)}">${esc(l)}</option>`).join('')}</select>
-            <label for="camMove">Pergerakan Kamera</label>
-            <select id="camMove">${CAM_MOVES.map(v => `<option value="${esc(v)}">${esc(v)}</option>`).join('')}</select>
-            <label for="vd">Deskripsi Visual / Aksi (opsional untuk Shot List)</label>
+            ${!isFilm ? `<label for="camMove">Pergerakan Kamera</label><select id="camMove">${CAM_MOVES.map(v => `<option value="${esc(v)}">${esc(v)}</option>`).join('')}</select>` : ''}
+            <div class="grid2">
+              <div><label for="c_expr">Ekspresi (Opsional)</label><input id="c_expr" value="${esc(c.sceneExpr || '')}" placeholder="Ikuti default adegan"></div>
+              <div><label for="c_props">Properti (Opsional)</label><input id="c_props" value="${esc(c.sceneProps || '')}" placeholder="Ikuti default adegan"></div>
+            </div>
+            <label for="vd">Deskripsi Adegan / Aksi Visual</label>
             <input id="vd" value="${esc(c.visualDesc || '')}" placeholder="Contoh: Karakter berbicara tegas sambil menggerakkan tangan">
-            <label for="tx">Dialog</label><textarea id="tx" rows="4">${esc(c.text)}</textarea>
+            <label for="tx">${isFilm ? 'Dialog / Narasi' : 'Dialog'}</label><textarea id="tx" rows="4">${esc(c.text)}</textarea>
             <div class="dim" id="du"></div>
             <pre id="out"></pre>
-            <div class="row"><button class="main" id="cp">Salin prompt</button><button class="soft" id="cj">Salin JSON</button><button class="soft" id="dn">${c.done ? 'Batalkan selesai' : 'Tandai selesai'}</button></div>`
-          : '<p class="dim">Tambahkan naskah di panel tengah untuk membuat prompt.</p>';
+            <div class="row">
+              <button class="soft" id="cp-pod">${isFilm ? 'Salin Dialog/Audio' : 'Salin Prompt Podcast'}</button>
+              <button class="soft" id="cp-adg">Salin Prompt Adegan</button>
+              <button class="main" id="cp">Salin Semua (Gabungan)</button>
+            </div>
+            <div class="row" style="margin-top:8px">
+              <button class="soft" id="cj">Salin JSON</button>
+              <button class="soft" id="dn">${c.done ? 'Batalkan selesai' : 'Tandai selesai'}</button>
+            </div>`
+          : '<p class="dim">Tambahkan naskah atau pecah draft adegan di panel tengah untuk membuat prompt.</p>';
 
         const show = () => {
           if (c) {
@@ -629,31 +996,158 @@
           }
         };
 
+        if ($('#tab-pod')) $('#tab-pod').onclick = () => { projectTab = 'podcast'; draw(); };
+        if ($('#tab-adg')) $('#tab-adg').onclick = () => { projectTab = 'adegan'; draw(); };
+        if ($('#tab-kar')) $('#tab-kar').onclick = () => { projectTab = 'karakter'; draw(); };
+        if ($('#tab-drf')) $('#tab-drf').onclick = () => { projectTab = 'draft'; draw(); };
         $('#vm-list').onclick = () => { listMode = 'list'; draw(); };
         $('#vm-table').onclick = () => { listMode = 'table'; draw(); };
-        $('#bgMode').onchange = e => { p.bgMode = e.target.value; save(); show(); };
-        ['note', 'woman', 'man', 'studio', 'neg'].forEach(k => $('#' + k).oninput = e => { p[k] = e.target.value; save(); show(); });
+
+        if (!isFilm && projectTab === 'podcast') {
+          ['topic', 'hosts', 'style', 'tone', 'duration', 'segmentsNote'].forEach(k => {
+            if ($('#pod_' + k)) $('#pod_' + k).oninput = e => { p.podcast[k] = e.target.value; save(); show(); };
+          });
+        }
+        if (projectTab === 'adegan') {
+          $('#bgMode').onchange = e => { p.bgMode = e.target.value; save(); show(); };
+          ['location', 'lighting', 'expression', 'props', 'customBg'].forEach(k => {
+            if ($('#scn_' + k)) $('#scn_' + k).oninput = e => { p.sceneCfg[k] = e.target.value; save(); show(); };
+          });
+          ['cameraAngle', 'aspectRatio'].forEach(k => {
+            if ($('#scn_' + k)) $('#scn_' + k).onchange = e => { p.sceneCfg[k] = e.target.value; save(); show(); };
+          });
+          ['woman', 'man', 'neg'].forEach(k => {
+            if ($('#' + k)) $('#' + k).oninput = e => { p[k] = e.target.value; save(); show(); };
+          });
+        }
+        if (isFilm && projectTab === 'karakter') {
+          $('#add-fchar').onclick = () => {
+            p.filmChars.push({ id: 'fc_' + Date.now(), category: 'Pria', name: 'Karakter Baru', desc: 'Deskripsi fisik & pakaian karakter.' });
+            save(); draw();
+          };
+          document.querySelectorAll('[data-fchar]').forEach(card => {
+            const fi = +card.dataset.fchar;
+            const fc = p.filmChars[fi];
+            if (!fc) return;
+            card.querySelectorAll('[data-fc]').forEach(el => {
+              const k = el.dataset.fc;
+              const evt = el.tagName === 'SELECT' ? 'onchange' : 'oninput';
+              el[evt] = () => { fc[k] = el.value; save(); show(); };
+            });
+          });
+          document.querySelectorAll('[data-fcdel]').forEach(btn => {
+            btn.onclick = () => {
+              if (p.filmChars.length <= 1) return alert('Minimal harus ada 1 karakter.');
+              p.filmChars.splice(+btn.dataset.fcdel, 1);
+              save(); draw();
+            };
+          });
+        }
+        if (isFilm && projectTab === 'draft') {
+          $('#film_draft_ta').oninput = e => { p.filmDraft = e.target.value; save(); };
+          $('#fill-film-draft').onclick = () => { $('#film_draft_ta').value = FILM_DRAFT_SAMPLE; p.filmDraft = FILM_DRAFT_SAMPLE; save(); };
+          $('#split-append').onclick = () => {
+            p.clips.push(...parse($('#film_draft_ta').value, 'film', p.filmChars));
+            save(); projectTab = 'adegan'; draw();
+          };
+          $('#split-replace').onclick = () => {
+            const parsed = parse($('#film_draft_ta').value, 'film', p.filmChars);
+            if (!parsed.length) return;
+            p.clips = parsed; sel = 0; save(); projectTab = 'adegan'; draw();
+          };
+        }
+
+        if ($('#note')) $('#note').oninput = e => { p.note = e.target.value; save(); };
         bindDoc('#mf', '#more');
-        $('#add').onclick = () => { p.clips.push(...parse($('#more').value)); $('#more').value = ''; save(); draw(); };
-        $('#ja').onclick = e => copy(JSON.stringify({ project: p.name, title: p.sheets[p.si].title, clips: p.clips.map((x, i) => asJson(p, x, i)) }, null, 2), e.target);
+        $('#add').onclick = () => { p.clips.push(...parse($('#more').value, p.mode, p.filmChars)); $('#more').value = ''; save(); draw(); };
+        $('#ja').onclick = e => copy(JSON.stringify({ project: p.name, mode: p.mode, title: p.sheets[p.si].title, podcast: isFilm ? undefined : p.podcast, characters: isFilm ? p.filmChars : undefined, adegan: p.sceneCfg, clips: p.clips.map((x, i) => asJson(p, x, i)) }, null, 2), e.target);
+        $('#copy-all-pod').onclick = e => copy(p.clips.map((x, i) => `--- ${isFilm ? 'Dialog' : 'Segmen'} ${i + 1} ---\n` + promptPodcast(p, x)).join('\n\n') || 'Belum ada segmen.', e.target);
+        $('#copy-all-adg').onclick = e => copy(p.clips.map((x, i) => `--- Adegan ${i + 1} ---\n` + promptAdegan(p, x)).join('\n\n') || 'Belum ada adegan.', e.target);
+        $('#copy-all-cmb').onclick = e => copy(p.clips.map((x, i) => `=== ${isFilm ? 'ADEGAN' : 'SEGMEN'} ${i + 1} ===\n` + prompt(p, x)).join('\n\n') || 'Belum ada segmen.', e.target);
         $('#st').onchange = e => { p.sheets[p.si].title = e.target.value.trim() || 'Tanpa judul'; save(); draw(); };
         $('#ct').onchange = e => { p.cat = e.target.value.trim(); save(); draw(); };
 
+        document.querySelectorAll('[data-ade]').forEach(btn => {
+          btn.onclick = e => {
+            e.stopPropagation();
+            const idx = +btn.dataset.ade;
+            openAdeganIdx = openAdeganIdx === idx ? -1 : idx;
+            sel = idx;
+            draw();
+          };
+        });
+
+        document.querySelectorAll('.adegan-inline').forEach(box => {
+          const idx = +box.dataset.inlineIdx;
+          const clip = p.clips[idx];
+          if (!clip) return;
+          box.querySelectorAll('[data-in]').forEach(el => {
+            const key = el.dataset.in;
+            if (key === 'preset') {
+              el.onchange = () => {
+                if (el.value === '') return;
+                const pr = SCENE_PRESETS[+el.value];
+                if (!pr) return;
+                clip.shotSize = pr.shotSize;
+                clip.camAngle = pr.camAngle;
+                clip.camMove = pr.camMove;
+                clip.sceneExpr = pr.expr;
+                clip.sceneProps = pr.props;
+                clip.visualDesc = pr.desc;
+                save();
+                draw();
+              };
+            } else {
+              const evt = el.tagName === 'SELECT' ? 'onchange' : 'oninput';
+              el[evt] = () => {
+                clip[key] = el.value;
+                if (key === 'charId' && isFilm) {
+                  const fc = p.filmChars.find(f => f.id === el.value);
+                  clip.who = fc ? fc.category : 'Narator';
+                }
+                save();
+                if (idx === sel) show();
+                if (el.tagName === 'SELECT') draw();
+              };
+            }
+          });
+        });
+
         if (c) {
-          $('#who').value = c.who;
-          $('#cam').value = c.cam;
+          if (isFilm && $('#c_charId')) {
+            $('#c_charId').value = c.charId || (p.filmChars[0]?.id || 'NARATOR');
+            $('#c_charId').onchange = e => {
+              c.charId = e.target.value;
+              const fc = p.filmChars.find(f => f.id === c.charId);
+              c.who = fc ? fc.category : 'Narator';
+              save(); draw();
+            };
+          } else if ($('#who')) {
+            $('#who').value = (c.who === 'HOST' || c.who === 'GUEST') ? c.who : (c.who === 'MAN' ? 'HOST' : 'GUEST');
+            $('#who').onchange = e => { c.who = e.target.value; save(); draw(); };
+          }
+          $('#c_seg').value = c.segment || (isFilm ? 'Adegan Film' : 'Pembahasan Inti');
+          if ($('#cam')) {
+            $('#cam').value = c.cam;
+            $('#cam').onchange = e => { c.cam = e.target.value; save(); draw(); };
+          }
           $('#shotSize').value = c.shotSize || 'Medium Close-Up (MCU)';
           $('#camAngle').value = c.camAngle || 'Eye Level';
           $('#camMove').value = c.camMove || 'Static';
           show();
-          ['who', 'cam', 'shotSize', 'camAngle', 'camMove'].forEach(k => $('#' + k).onchange = e => { c[k] = e.target.value; save(); draw(); });
+          $('#c_seg')[isFilm ? 'oninput' : 'onchange'] = e => { c.segment = e.target.value; save(); if (!isFilm) draw(); else show(); };
+          ['shotSize', 'camAngle', 'camMove'].forEach(k => $('#' + k).onchange = e => { c[k] = e.target.value; save(); draw(); });
           $('#scn').oninput = e => { c.scene = e.target.value; save(); };
           $('#scn').onchange = draw;
+          $('#c_expr').oninput = e => { c.sceneExpr = e.target.value; save(); show(); };
+          $('#c_props').oninput = e => { c.sceneProps = e.target.value; save(); show(); };
           $('#vd').oninput = e => { c.visualDesc = e.target.value; save(); show(); };
           $('#vd').onchange = draw;
           $('#tx').oninput = e => { c.text = e.target.value; save(); show(); };
           $('#tx').onchange = draw;
           $('#cj').onclick = e => copy(JSON.stringify(asJson(p, c, sel), null, 2), e.target);
+          $('#cp-pod').onclick = e => copy(promptPodcast(p, c), e.target);
+          $('#cp-adg').onclick = e => copy(promptAdegan(p, c), e.target);
           $('#cp').onclick = e => copy(prompt(p, c), e.target);
           $('#dn').onclick = () => { c.done = !c.done; save(); draw(); };
         }
@@ -665,18 +1159,19 @@
       } else if (view === 'todos') {
         drawTodos(m);
       } else {
-        m.innerHTML = `<div class="row between"><div><div class="dim">${new Date().toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long' })}</div><h1>Home</h1></div><button class="main" data-v="new">+ Project baru</button></div>
+        m.innerHTML = `<div class="row between"><div><div class="dim">${new Date().toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long' })}</div><h1>Home</h1></div><div class="row"><button class="soft" id="new-pod">🎙️ + Project Podcast</button><button class="main" id="new-film">🎬 + Project Film</button></div></div>
           <div class="box">
-            <b>Cara Membuat Project Baru</b>
+            <b>Cara Membuat Project Baru (2 Jalur)</b>
             <ol class="steps">
-              <li>Klik <b>+ Project baru</b> di kanan atas atau tombol <b>+</b> di sidebar kiri.</li>
-              <li>Isi <b>Nama project</b>, kategori (opsional), dan pilih latar belakang (<b>Green Screen</b> / <b>Hitam Polos</b>).</li>
-              <li>Masukkan daftar <b>Judul konten</b> (1 judul per baris, bisa langsung 20 judul).</li>
-              <li>Tempel atau impor naskah <code>.docx</code> / <code>.txt</code> / <code>.json</code> di lembar pertama, lalu klik <b>Buat project</b>.</li>
+              <li>Pilih <b>🎙️ + Project Podcast</b> (khusus dialog <b>Host &amp; Guest</b>) atau <b>🎬 + Project Film</b> (khusus <b>Adegan, Karakter Pria/Wanita/Anak &amp; Draft</b>).</li>
+              <li>Isi <b>Nama project</b>, atur background (default <b>Otomatis</b> mengikuti prompt), lalu tempel/impor naskah atau muat <b>Contoh Draft Adegan</b>.</li>
+              <li>Di dalam project, edit tiap segmen/adegan, ganti karakter, atau pecah draft adegan menjadi shot ≤ 10 detik, lalu salin prompt terpisah atau gabungan.</li>
             </ol>
           </div>
           <h3>Project</h3>${filterBox()}
-          ${shown().map(p => `<div class="row between clip"><button data-p="${p.id}">${esc(p.name)} <span class="dim">• ${p.sheets.length} lembar${p.cat ? ', ' + esc(p.cat) : ''}</span></button><span><button data-a="parch" data-i="${p.id}">${p.arch ? 'Pulihkan' : 'Arsipkan'}</button><button data-a="pdel" data-i="${p.id}">Hapus</button></span></div>`).join('') || '<p class="dim">Tidak ada project di sini. Klik "+ Project baru" untuk mulai.</p>'}`;
+          ${shown().map(p => `<div class="row between clip"><button data-p="${p.id}"><span class="seg-badge">${p.mode === 'film' ? '🎬 Film' : '🎙️ Podcast'}</span> ${esc(p.name)} <span class="dim">• ${p.sheets.length} lembar${p.cat ? ', ' + esc(p.cat) : ''}</span></button><span><button data-a="parch" data-i="${p.id}">${p.arch ? 'Pulihkan' : 'Arsipkan'}</button><button data-a="pdel" data-i="${p.id}">Hapus</button></span></div>`).join('') || '<p class="dim">Tidak ada project di sini. Pilih "+ Project Podcast" atau "+ Project Film" untuk mulai.</p>'}`;
+        $('#new-pod').onclick = () => { newMode = 'podcast'; go('new'); };
+        $('#new-film').onclick = () => { newMode = 'film'; go('new'); };
       }
 
       r.innerHTML = `<h2>Cara pakai</h2>
@@ -706,17 +1201,24 @@
       if (!p) return;
       if (a === 'cadd') {
         const prev = i >= 0 ? p.clips[i] : null;
-        const nextWho = prev ? (prev.who === 'MAN' ? 'WOMAN' : 'MAN') : 'MAN';
+        const isFilm = p.mode === 'film';
+        const nextWho = isFilm
+          ? (p.filmChars[0]?.category || 'Pria')
+          : (prev ? (prev.who === 'HOST' ? 'GUEST' : 'HOST') : 'HOST');
         const pos = i >= 0 ? i + 1 : 0;
         p.clips.splice(pos, 0, {
           who: nextWho,
-          text: 'Dialog baru...',
+          charId: isFilm ? (p.filmChars[0]?.id || 'NARATOR') : '',
+          text: isFilm ? 'Aksi / dialog adegan baru...' : 'Dialog baru...',
           cam: prev ? prev.cam : 'close',
+          segment: prev ? (prev.segment || (isFilm ? 'Adegan Film' : 'Pembahasan Inti')) : (isFilm ? 'Adegan Film' : 'Pembahasan Inti'),
           shotSize: prev ? (prev.shotSize || 'Medium Close-Up (MCU)') : 'Medium Close-Up (MCU)',
           camAngle: prev ? (prev.camAngle || 'Eye Level') : 'Eye Level',
           camMove: prev ? (prev.camMove || 'Static') : 'Static',
           scene: prev ? (prev.scene || '1') : '1',
           visualDesc: '',
+          sceneExpr: '',
+          sceneProps: '',
           done: false
         });
         sel = pos;
