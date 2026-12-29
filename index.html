@@ -130,12 +130,20 @@
     const KEY = 'studio_prompt_v3';
     const SHOT_SIZES = [
       ['Extreme Wide Shot (EWS)', 'Extreme Wide Shot (EWS) — skala lingkungan keseluruhan dari jarak sangat jauh'],
-      ['Wide Shot (WS) / Full Shot (FS)', 'Wide Shot (WS) / Full Shot (FS) — tubuh penuh dari kepala hingga kaki + latar'],
+      ['Wide Shot (WS)', 'Wide Shot (WS) — tubuh penuh dari kepala hingga kaki + latar'],
+      ['Establishing (Wide Shot)', 'Establishing (Wide Shot) — pembuka lokasi & suasana adegan'],
       ['Medium Shot (MS)', 'Medium Shot (MS) — dari pinggang ke atas untuk dialog & bahasa tubuh'],
-      ['Medium Close-Up (MCU)', 'Medium Close-Up (MCU) — dari dada ke atas, fokus ekspresi wajah + bahu'],
-      ['Close-Up (CU)', 'Close-Up (CU) — wajah penuh atau detail objek untuk menekankan emosi'],
-      ['Extreme Close-Up (ECU)', 'Extreme Close-Up (ECU) — detail sangat spesifik (mata, bibir, jari)']
+      ['Medium Two Shot', 'Medium Two Shot — dua karakter sejajar dari pinggang ke atas'],
+      ['Medium Close-Up to', 'Medium Close-Up to — sorot dada ke atas ke salah satu karakter'],
+      ['Close-Up to', 'Close-Up to — sorot wajah penuh ke salah satu karakter'],
+      ['Extreme Close-Up (ECU)', 'Extreme Close-Up (ECU) — detail sangat spesifik (mata, bibir, jari)'],
+      ['Tracking Shot', 'Tracking Shot — kamera bergerak mengikuti pergerakan subjek'],
+      ['Over-the-Shoulder Shot (OTS)', 'Over-the-Shoulder Shot (OTS) — dari belakang bahu menghadap lawan bicara'],
+      ['Insert Shot', 'Insert Shot — sorotan detail objek/benda penting dalam adegan'],
+      ['Medium Close-Up (MCU)', 'Medium Close-Up (MCU) — dada ke atas (default umum)'],
+      ['Close-Up (CU)', 'Close-Up (CU) — wajah penuh / emosi']
     ];
+    const hasToTarget = s => /\bto\b/i.test(s || '');
     const CAM_ANGLES = [
       ['Eye Level', 'Eye Level — sejajar mata, netral & natural'],
       ['High Angle', 'High Angle — dari atas mengarah ke bawah'],
@@ -197,7 +205,7 @@ PRIA: Pasti, Nak. Ayah cuma sebentar, sebelum magrib sudah sampai rumah.`;
       neg: 'no zoom in, no zoom out, no dolly zoom, no camera pan or tilt, no handheld shake, do not look at the camera, no direct eye contact with camera lens, no changing background, no character morphing, no face distortion, no outfit changes, no background music, no subtitles, no watermark'
     };
 
-    let S = { projects: [], todos: [] }, cur = null, sel = 0, view = 'home', ok = true, listMode = 'list', projectTab = 'podcast', openAdeganIdx = -1, newMode = 'podcast';
+    let S = { projects: [], todos: [] }, cur = null, sel = 0, view = 'home', ok = true, listMode = 'list', projectTab = 'podcast', openAdeganIdx = -1, newMode = 'podcast', editPromptMode = false;
     try { S = JSON.parse(localStorage.getItem(KEY)) || S; } catch (e) { ok = false; }
 
     const $ = q => document.querySelector(q);
@@ -216,7 +224,7 @@ PRIA: Pasti, Nak. Ayah cuma sebentar, sebelum magrib sudah sampai rumah.`;
           });
         }
         if (p.sceneCfg) {
-          ['location', 'lighting', 'cameraAngle', 'expression', 'props', 'aspectRatio', 'customBg'].forEach(k => {
+          ['location', 'lighting', 'cameraAngle', 'expression', 'audioDir', 'props', 'aspectRatio', 'customBg'].forEach(k => {
             if ($('#scn_' + k)) p.sceneCfg[k] = $('#scn_' + k).value;
           });
         }
@@ -226,6 +234,7 @@ PRIA: Pasti, Nak. Ayah cuma sebentar, sebelum magrib sudah sampai rumah.`;
           if ($('#vd')) c.visualDesc = $('#vd').value;
           if ($('#scn')) c.scene = $('#scn').value.trim() || '1';
           if ($('#c_expr')) c.sceneExpr = $('#c_expr').value;
+          if ($('#c_audio')) c.audioDir = $('#c_audio').value;
           if ($('#c_props')) c.sceneProps = $('#c_props').value;
         }
       }
@@ -261,35 +270,123 @@ PRIA: Pasti, Nak. Ayah cuma sebentar, sebelum magrib sudah sampai rumah.`;
     const P = () => S.projects.find(p => p.id === cur);
     function go(v, id) { view = v; if (id) { cur = id; sel = 0; S.last = id; save(); } draw(); }
 
-    const LABEL = /^[*#\s]*(?:\d+[.)]\s*)?[*\s]*(HOST|GUEST|MAN|WOMAN|WOMEN|COWOK|CEWEK|PRIA|WANITA|ANAK|NARATOR)\b\s*(?:\[[^\]]*\]|\([^)]*\))?[*\s]*:[*\s]*(.*)$/i;
-    const SCENE_HDR = /^\[?\s*SCENE\s+(\d+)(?:\s*[-–:]\s*(.+?))?\s*\]?$/i;
+    const LABEL = /^[*#\s]*(?:\d+[.)]\s*)?[*\s]*([A-Za-z][A-Za-z0-9 ._-]{1,24}?)\b\s*(?:\[[^\]]*\]|\([^)]*\))?[*\s]*:[*\s]*(.*)$/;
+    const NON_SPEAKER_KEYS = /^(SCENE|ADEGAN|SHOT|SHOT SIZE|CAMERA|ANGLE|CAMERA ANGLE|MOVEMENT|PERGERAKAN|DESKRIPSI|DESCRIPTION|VISUAL|AUDIO|DIALOG|DIALOGUE|KETERANGAN|LOKASI|LOCATION|LIGHTING|TIME|WAKTU|DURASI|DURATION|NOTE|CATATAN|BACKGROUND|NEGATIVE|PROMPT|PANEL|NO)$/i;
+    const SCENE_HDR = /^\[?\s*(?:SCENE|ADEGAN)\s+(\d+|[IVX]+)(?:\s*[-–:.]\s*(.+?))?\s*\]?$/i;
+    const SLUG_HDR = /^(INT\.|EXT\.|INT\/EXT\.)\s+(.+)$/i;
     const JUNK = /^(#.*|[*\s]*\d+[.)]?[*\s]*|[-=_*]{3,})$/;
+
+    function guessCharCat(name) {
+      const n = String(name || '').toLowerCase();
+      if (/\b(wanita|woman|women|cewek|ibu|mama|bunda|nenek|kakak perempuan|adik perempuan|putri|siti|rina|dewi|ayu|rani|sari|maya|nina|lisa|fitri|yuni|tari|dian)\b/.test(n)) return 'Wanita';
+      if (/\b(anak|child|kid|bocah|bayi|balita|adek|adik|junior|kecil)\b/.test(n)) return 'Anak';
+      return 'Pria';
+    }
+
+    function detectFormat(t) {
+      const s = String(t || '').trim();
+      if (!s) return 'script';
+      if (/^[\[{]/.test(s)) return 'json';
+      const sbHits = (s.match(/\b(storyboard|shot\s*list|shot\s*size|camera\s*angle|extreme\s*wide|wide\s*shot|medium\s*two\s*shot|close[\s-]*up\s*to|tracking\s*shot|over[\s-]*the[\s-]*shoulder|insert\s*shot|establishing|extreme\s*close[\s-]*up|\bEWS\b|\bMCU\b|\bECU\b|\bOTS\b)\b/gi) || []).length;
+      const tabRows = s.split('\n').filter(l => (l.match(/\t|\|/g) || []).length >= 2).length;
+      return (sbHits >= 2 || tabRows >= 2) ? 'storyboard' : 'script';
+    }
+
+    function matchShotSize(text) {
+      const s = String(text || '').toLowerCase();
+      if (/extreme\s*wide|\bews\b/.test(s)) return 'Extreme Wide Shot (EWS)';
+      if (/establishing/.test(s)) return 'Establishing (Wide Shot)';
+      if (/medium\s*two\s*shot|two[\s-]*shot/.test(s)) return 'Medium Two Shot';
+      if (/medium\s*close[\s-]*up\s*to|\bmcu\s*to\b/.test(s)) return 'Medium Close-Up to';
+      if (/close[\s-]*up\s*to|\bcu\s*to\b/.test(s)) return 'Close-Up to';
+      if (/extreme\s*close[\s-]*up|\becu\b/.test(s)) return 'Extreme Close-Up (ECU)';
+      if (/over[\s-]*the[\s-]*shoulder|\bots\b/.test(s)) return 'Over-the-Shoulder Shot (OTS)';
+      if (/tracking\s*shot/.test(s)) return 'Tracking Shot';
+      if (/insert\s*shot/.test(s)) return 'Insert Shot';
+      if (/wide\s*shot|full\s*shot|\bws\b|\bfs\b/.test(s)) return 'Wide Shot (WS)';
+      if (/medium\s*close[\s-]*up|\bmcu\b/.test(s)) return 'Medium Close-Up (MCU)';
+      if (/close[\s-]*up|\bcu\b/.test(s)) return 'Close-Up to';
+      if (/medium\s*shot|\bms\b/.test(s)) return 'Medium Shot (MS)';
+      return '';
+    }
+
+    function matchCamAngle(text) {
+      const s = String(text || '').toLowerCase();
+      if (/over[\s-]*the[\s-]*shoulder|\bots\b/.test(s)) return 'Over-the-Shoulder (OTS)';
+      if (/high\s*angle/.test(s)) return 'High Angle';
+      if (/low\s*angle/.test(s)) return 'Low Angle';
+      if (/point\s*of\s*view|\bpov\b/.test(s)) return 'Point of View (POV)';
+      if (/dutch|canted/.test(s)) return 'Dutch Angle / Canted Angle';
+      if (/bird|top[\s-]*down/.test(s)) return "Bird's-Eye View / Top-Down";
+      if (/eye\s*level/.test(s)) return 'Eye Level';
+      return '';
+    }
+
+    function matchCamMove(text) {
+      const s = String(text || '').toLowerCase();
+      if (/tracking|follow/.test(s)) return 'Tracking / Follow';
+      if (/push[\s-]*in/.test(s)) return 'Slow Push-in';
+      if (/pull[\s-]*out/.test(s)) return 'Slow Pull-out';
+      if (/handheld/.test(s)) return 'Handheld';
+      if (/pan/.test(s)) return 'Pan Left / Right';
+      if (/tilt/.test(s)) return 'Tilt Up / Down';
+      if (/static/.test(s)) return 'Static';
+      return '';
+    }
+
     const role = (n, mode = 'podcast') => {
       if (mode === 'film') {
-        if (/^(WANITA|WOMAN|WOMEN|CEWEK|GUEST)$/i.test(n)) return 'Wanita';
-        if (/^(ANAK|CHILD|KID)$/i.test(n)) return 'Anak';
-        if (/^(NARATOR|NARRATOR)$/i.test(n)) return 'Narator';
-        return 'Pria';
+        const clean = String(n || '').trim();
+        if (/^(WANITA|WOMAN|WOMEN|CEWEK|GUEST)$/i.test(clean)) return 'Wanita';
+        if (/^(ANAK|CHILD|KID)$/i.test(clean)) return 'Anak';
+        if (/^(NARATOR|NARRATOR)$/i.test(clean)) return 'Narator';
+        if (/^(PRIA|MAN|HOST|COWOK)$/i.test(clean)) return 'Pria';
+        return clean.charAt(0).toUpperCase() + clean.slice(1).toLowerCase();
       }
       return /^(MAN|HOST|COWOK|PRIA)$/i.test(n) ? 'HOST' : 'GUEST';
     };
 
-    function parse(t, mode = 'podcast', filmChars = DEF_FILM_CHARS) {
-      t = t.trim();
-      let who = mode === 'film' ? 'Pria' : 'HOST', sceneNum = '1', sceneHint = '', out = [];
+    function ensureFilmChar(filmChars, rawName) {
+      const clean = String(rawName || '').trim();
+      if (!clean || /^narator$/i.test(clean)) return 'NARATOR';
+      let found = filmChars.find(fc => fc.name.toLowerCase() === clean.toLowerCase() || fc.category.toLowerCase() === clean.toLowerCase());
+      if (!found) {
+        const cat = guessCharCat(clean);
+        const niceName = clean.charAt(0).toUpperCase() + clean.slice(1).toLowerCase();
+        found = {
+          id: 'fc_' + clean.toLowerCase().replace(/[^a-z0-9]+/g, '_') + '_' + filmChars.length,
+          category: cat,
+          name: niceName,
+          desc: `Karakter ${niceName} (${cat}), pakaian & ekspresi konsisten sesuai adegan.`
+        };
+        filmChars.push(found);
+      }
+      return found.id;
+    }
+
+    function parse(t, mode = 'podcast', filmChars = DEF_FILM_CHARS, forcedFormat = 'auto') {
+      t = String(t || '').trim();
+      if (!t) return [];
+      const fmt = forcedFormat === 'auto' ? detectFormat(t) : forcedFormat;
+      let who = mode === 'film' ? 'Pria' : 'HOST', sceneNum = '1', sceneTitle = '', firstSceneNote = '', usedFirstNote = false, out = [];
+      let curShot = mode === 'film' ? 'Medium Shot (MS)' : 'Medium Close-Up (MCU)', curAngle = 'Eye Level', curMove = 'Static', curTargetId = '';
+
       const findCharId = (catOrName) => {
         if (mode !== 'film') return '';
-        const found = filmChars.find(fc => fc.category.toLowerCase() === catOrName.toLowerCase() || fc.name.toLowerCase() === catOrName.toLowerCase());
-        return found ? found.id : (catOrName === 'Narator' ? 'NARATOR' : (filmChars[0]?.id || ''));
+        return ensureFilmChar(filmChars, catOrName);
       };
-      if (/^[\[{]/.test(t)) {
+
+      if (fmt === 'json' || /^[\[{]/.test(t)) {
         try {
           const j = JSON.parse(t);
           return (Array.isArray(j) ? j : j.clips).map(c => {
-            const w = role(c.speaker || c.active_speaker || (mode === 'film' ? 'Pria' : 'HOST'), mode);
+            const rawSpk = c.speaker || c.active_speaker || (mode === 'film' ? 'Pria' : 'HOST');
+            const w = role(rawSpk, mode);
+            const cid = findCharId(rawSpk);
             return {
               who: w,
-              charId: findCharId(w),
+              charId: cid,
+              targetCharId: c.target_char_id || cid,
               text: String(c.dialogue || c.text || ''),
               cam: c.camera === 'two' ? 'two' : 'close',
               segment: c.segment || (mode === 'film' ? 'Adegan Film' : 'Pembahasan Inti'),
@@ -300,6 +397,7 @@ PRIA: Pasti, Nak. Ayah cuma sebentar, sebelum magrib sudah sampai rumah.`;
               visualDesc: String(c.visual_description || ''),
               sceneExpr: String(c.expression || ''),
               sceneProps: String(c.props || ''),
+              customPrompt: String(c.custom_prompt || ''),
               done: false
             };
           });
@@ -308,37 +406,145 @@ PRIA: Pasti, Nak. Ayah cuma sebentar, sebelum magrib sudah sampai rumah.`;
           return [];
         }
       }
-      let lines = t.split('\n').map(l => l.trim()).filter(Boolean);
-      lines.forEach(l => {
+
+      const lines = t.split('\n').map(l => l.trim()).filter(Boolean);
+      for (let idx = 0; idx < lines.length; idx++) {
+        let l = lines[idx];
         const sm = l.match(SCENE_HDR);
         if (sm) {
           sceneNum = sm[1];
-          sceneHint = sm[2] || '';
-          return;
+          sceneTitle = (sm[2] || '').trim();
+          firstSceneNote = sceneTitle;
+          usedFirstNote = false;
+          continue;
         }
+        const slug = l.match(SLUG_HDR);
+        if (slug) {
+          sceneNum = String(Number(sceneNum || 0) + (out.length ? 1 : 0));
+          sceneTitle = l;
+          firstSceneNote = l;
+          usedFirstNote = false;
+          continue;
+        }
+
+        if (fmt === 'storyboard' && /(\t|\|)/.test(l)) {
+          const cols = l.split(/\t|\|/).map(x => x.trim()).filter(Boolean);
+          if (cols.length >= 3 && !/^(no|scene|panel|shot)\b/i.test(cols[0])) {
+            const joined = cols.join(' ');
+            const ss = matchShotSize(joined) || curShot;
+            const ca = matchCamAngle(joined) || curAngle;
+            const cm = matchCamMove(joined) || curMove;
+            const scMatch = cols.find(x => /^\d+$/.test(x) && Number(x) < 100);
+            if (scMatch) sceneNum = scMatch;
+            const descCol = cols[cols.length - 1];
+            const spkMatch = descCol.match(LABEL);
+            const spk = spkMatch && !NON_SPEAKER_KEYS.test(spkMatch[1]) ? role(spkMatch[1], mode) : who;
+            const dlgText = spkMatch && !NON_SPEAKER_KEYS.test(spkMatch[1]) ? spkMatch[2] : descCol;
+            const cid = findCharId(spk);
+            out.push({
+              who: spk,
+              charId: cid,
+              targetCharId: cid,
+              text: dlgText || descCol,
+              cam: ss === 'Medium Two Shot' ? 'two' : 'close',
+              segment: sceneTitle || 'Storyboard Shot',
+              shotSize: ss,
+              camAngle: ca,
+              camMove: cm,
+              scene: sceneNum,
+              visualDesc: descCol,
+              sceneExpr: '',
+              sceneProps: '',
+              customPrompt: '',
+              done: false
+            });
+            continue;
+          }
+        }
+
+        const detShot = matchShotSize(l);
+        if (detShot) curShot = detShot;
+        const detAngle = matchCamAngle(l);
+        if (detAngle) curAngle = detAngle;
+        const detMove = matchCamMove(l);
+        if (detMove) curMove = detMove;
+
         const m = l.match(LABEL);
-        if (m) { who = role(m[1], mode); l = m[2]; }
-        else if (JUNK.test(l)) return;
+        if (m && !NON_SPEAKER_KEYS.test(m[1])) {
+          who = role(m[1], mode);
+          l = m[2];
+          if (!l && idx + 1 < lines.length && !LABEL.test(lines[idx + 1])) continue;
+        } else if (m && NON_SPEAKER_KEYS.test(m[1])) {
+          const k = m[1].toUpperCase();
+          if (/^(KETERANGAN|DESKRIPSI|DESCRIPTION|VISUAL)$/.test(k)) {
+            if (!firstSceneNote) firstSceneNote = m[2];
+            continue;
+          }
+          if (/^(SHOT|SHOT SIZE|CAMERA|ANGLE|CAMERA ANGLE|MOVEMENT|PERGERAKAN)$/.test(k)) continue;
+        } else if (/^[A-Z][A-Z0-9 ._-]{1,20}$/.test(l) && idx + 1 < lines.length && !SCENE_HDR.test(lines[idx + 1]) && !JUNK.test(lines[idx + 1])) {
+          who = role(l, mode);
+          continue;
+        } else if (JUNK.test(l)) {
+          continue;
+        } else if (!firstSceneNote && !usedFirstNote && mode === 'film') {
+          firstSceneNote = l.replace(/^\((.*)\)$/, '$1');
+          continue;
+        }
+
+        if (!l) continue;
+        const cid = findCharId(who);
         const w = l.split(/\s+/).filter(Boolean);
         for (let i = 0; i < w.length; i += 22) {
+          const descForClip = !usedFirstNote && firstSceneNote ? firstSceneNote : (sceneTitle || '');
+          usedFirstNote = true;
           out.push({
             who,
-            charId: findCharId(who),
+            charId: cid,
+            targetCharId: curTargetId || cid,
             text: w.slice(i, i + 22).join(' '),
-            cam: 'close',
-            segment: mode === 'film' ? (sceneHint || 'Adegan Film') : 'Pembahasan Inti',
-            shotSize: mode === 'film' ? 'Medium Shot (MS)' : 'Medium Close-Up (MCU)',
-            camAngle: 'Eye Level',
-            camMove: 'Static',
+            cam: curShot === 'Medium Two Shot' ? 'two' : 'close',
+            segment: mode === 'film' ? (sceneTitle || 'Adegan Film') : 'Pembahasan Inti',
+            shotSize: curShot,
+            camAngle: curAngle,
+            camMove: curMove,
             scene: sceneNum,
-            visualDesc: sceneHint,
+            visualDesc: descForClip,
             sceneExpr: '',
             sceneProps: '',
+            customPrompt: '',
             done: false
           });
         }
-      });
+      }
       return out;
+    }
+
+    function mergeScriptAndStoryboard(scriptClips, sbClips) {
+      if (!scriptClips.length) return sbClips;
+      if (!sbClips.length) return scriptClips;
+      const byScene = {};
+      sbClips.forEach(s => {
+        const k = String(s.scene || '1');
+        if (!byScene[k]) byScene[k] = [];
+        byScene[k].push(s);
+      });
+      const usedCount = {};
+      return scriptClips.map((scClip, i) => {
+        const k = String(scClip.scene || '1');
+        const idx = usedCount[k] || 0;
+        usedCount[k] = idx + 1;
+        const sbMatch = (byScene[k] && byScene[k][idx]) || sbClips[i];
+        if (!sbMatch) return scClip;
+        return {
+          ...scClip,
+          shotSize: sbMatch.shotSize || scClip.shotSize,
+          camAngle: sbMatch.camAngle || scClip.camAngle,
+          camMove: sbMatch.camMove || scClip.camMove,
+          cam: sbMatch.cam || scClip.cam,
+          targetCharId: sbMatch.targetCharId || scClip.targetCharId,
+          visualDesc: [scClip.visualDesc, sbMatch.visualDesc].filter((v, vi, arr) => v && arr.indexOf(v) === vi).join(' — ')
+        };
+      });
     }
 
     function tidy(p) {
@@ -380,7 +586,8 @@ PRIA: Pasti, Nak. Ayah cuma sebentar, sebelum magrib sudah sampai rumah.`;
       camera_angle: c.camAngle || (p.sceneCfg && p.sceneCfg.cameraAngle) || 'Eye Level',
       camera_movement: c.camMove || 'Static',
       visual_description: c.visualDesc || '',
-      expression: c.sceneExpr || (p.sceneCfg && p.sceneCfg.expression) || '',
+      visual_camera_direction: c.sceneExpr || (p.sceneCfg && p.sceneCfg.expression) || '',
+      audio_dialog_direction: c.audioDir || (p.sceneCfg && p.sceneCfg.audioDir) || '',
       props: c.sceneProps || (p.sceneCfg && p.sceneCfg.props) || '',
       background: p.bgMode || 'auto',
       duration_seconds: dur(c.text),
@@ -391,29 +598,36 @@ PRIA: Pasti, Nak. Ayah cuma sebentar, sebelum magrib sudah sampai rumah.`;
       negative_prompt: p.neg
     });
 
-    function getCharDesc(p, c) {
+    function getCharById(p, id, fallbackWho) {
       if (p.mode === 'film') {
-        const fc = (p.filmChars || []).find(x => x.id === c.charId)
-          || (p.filmChars || []).find(x => x.category === c.who || x.name === c.who);
+        const fc = (p.filmChars || []).find(x => x.id === id)
+          || (p.filmChars || []).find(x => x.category === fallbackWho || x.name === fallbackWho);
         if (fc) return { label: `${fc.name} (${fc.category})`, desc: `${fc.name} (${fc.category}): ${fc.desc}` };
-        return { label: c.who || 'Narator', desc: c.who === 'Narator' ? 'Voiceover narrator (off-screen)' : (c.who || 'Karakter Film') };
+        return { label: fallbackWho || 'Narator', desc: fallbackWho === 'Narator' ? 'Voiceover narrator (off-screen)' : (fallbackWho || 'Karakter Film') };
       }
-      const isHost = c.who === 'HOST' || c.who === 'MAN';
+      const isHost = (id || fallbackWho) === 'HOST' || (id || fallbackWho) === 'MAN';
       return {
         label: isHost ? 'HOST' : 'GUEST',
         desc: isHost ? p.man : p.woman
       };
     }
 
+    function getCharDesc(p, c) {
+      return getCharById(p, c.charId, c.who);
+    }
+
     function promptPodcast(p, c) {
       const ch = getCharDesc(p, c);
+      const sc = p.sceneCfg || DEF_SCENE;
+      const audioDir = c.audioDir || sc.audioDir || '';
       if (p.mode === 'film') {
         return [
           `[AUDIO / DIALOG FILM]`,
           `Scene ${c.scene || '1'} | Karakter: ${ch.label}`,
+          audioDir ? `Arahan Audio / Dialog: ${audioDir}` : '',
           `Durasi: ±${dur(c.text)} detik`,
           `Dialog / Narasi Indonesia: "${c.text}"`
-        ].join('\n');
+        ].filter(Boolean).join('\n');
       }
       const pod = p.podcast || DEF_PODCAST;
       return [
@@ -423,8 +637,9 @@ PRIA: Pasti, Nak. Ayah cuma sebentar, sebelum magrib sudah sampai rumah.`;
         `Gaya Bahasa: ${pod.style || 'Santai & Mengalir'} | Nada/Intonasi: ${pod.tone || 'Hangat & Antusias'}`,
         `Segmen: ${c.segment || 'Pembahasan Inti'} | Target Durasi: ±${dur(c.text)} detik (${pod.duration || 'Maks 10 detik'})`,
         `Pembicara Aktif: ${ch.label}`,
+        audioDir ? `Arahan Audio / Dialog: ${audioDir}` : '',
         `Dialog Indonesia (natural, lip-sync akurat): "${c.text}"`
-      ].join('\n');
+      ].filter(Boolean).join('\n');
     }
 
     function promptAdegan(p, c) {
@@ -435,21 +650,29 @@ PRIA: Pasti, Nak. Ayah cuma sebentar, sebelum magrib sudah sampai rumah.`;
       const camMove = c.camMove || 'Static';
       const isStatic = camMove === 'Static';
       const isOTS = camAngle.includes('Over-the-Shoulder');
-      const moveText = isStatic ? 'Static locked-off camera, zero zoom, zero camera movement.' : `Camera movement: ${camMove}.`;
-      const baseNeg = isStatic
+      const isTracking = /tracking/i.test(shotSize);
+      const isTwoShot = /two\s*shot/i.test(shotSize);
+      const isToShot = hasToTarget(shotSize);
+      const targetCh = isToShot ? getCharById(p, c.targetCharId || c.charId, c.who) : ch;
+      const moveText = isTracking
+        ? 'Smooth tracking camera following the subject movement.'
+        : (isStatic ? 'Static locked-off camera, zero zoom, zero camera movement.' : `Camera movement: ${camMove}.`);
+      const baseNeg = (isStatic && !isTracking)
         ? p.neg
         : p.neg.replace(/\bno zoom in,\s*|\bno zoom out,\s*|\bno dolly zoom,\s*|\bno camera pan or tilt,\s*|\bno handheld shake,\s*/gi, '');
       const expr = c.sceneExpr || sc.expression;
       const props = c.sceneProps || sc.props;
 
       if (p.mode === 'film') {
-        const camLine = `${shotSize}, ${camAngle}, Scene ${c.scene || '1'}. ${moveText}`;
+        const focusLine = isToShot
+          ? `${shotSize} [${targetCh.label}], ${camAngle}, Scene ${c.scene || '1'} — camera focuses specifically on ${targetCh.label}. ${moveText}`
+          : `${shotSize}, ${camAngle}, Scene ${c.scene || '1'}. ${moveText}`;
         return [
           `[ADEGAN FILM — VISUAL & KAMERA]`,
-          camLine,
+          focusLine,
           `Lokasi: ${sc.location || 'Lokasi menyesuaikan adegan'} | Lighting: ${sc.lighting || 'Cinematic Natural Lighting'} | Aspect Ratio: ${sc.aspectRatio || '16:9'}`,
-          ch.desc,
-          expr ? `Ekspresi: ${expr}` : '',
+          isToShot && targetCh.label !== ch.label ? `Sorotan Kamera: ${targetCh.desc}\nPembicara: ${ch.desc}` : ch.desc,
+          expr ? `Visual & Arahan Kamera: ${expr}` : '',
           props ? `Properti: ${props}` : '',
           c.visualDesc ? `Aksi / Deskripsi Adegan: ${c.visualDesc}` : '',
           bgPhrase(p, c),
@@ -460,19 +683,19 @@ PRIA: Pasti, Nak. Ayah cuma sebentar, sebelum magrib sudah sampai rumah.`;
       const isHost = c.who === 'HOST' || c.who === 'MAN';
       const otherLabel = isHost ? 'GUEST' : 'HOST';
       const otherDesc = isHost ? p.woman : p.man;
-      const camLine = c.cam === 'close' && !isOTS
-        ? `${shotSize}, ${camAngle}, of ONLY ${ch.label}. ${moveText}`
+      const camLine = (c.cam === 'close' && !isOTS && !isTwoShot) || isToShot
+        ? `${shotSize}${isToShot ? ` [${targetCh.label}]` : ''}, ${camAngle}, focusing on ONLY ${targetCh.label}. ${moveText}`
         : `${shotSize}, ${camAngle}, keeping BOTH HOST and GUEST in frame. ONLY ${ch.label} speaks, ${otherLabel} listens silently with mouth closed. ${moveText}`;
-      const soloNeg = c.cam === 'close' && !isOTS
+      const soloNeg = ((c.cam === 'close' && !isOTS && !isTwoShot) || isToShot)
         ? 'no second person, no shoulder or head on edge of frame, no over-the-shoulder shot'
         : 'no single-person crop, never remove either character from frame, listener must stay silent';
       return [
         `[ADEGAN VISUAL & KAMERA]`,
         camLine,
         `Lokasi: ${sc.location || 'Studio Podcast'} | Lighting: ${sc.lighting || 'Warm Soft Studio Lighting'} | Aspect Ratio: ${sc.aspectRatio || '16:9'}`,
-        ch.desc,
-        (c.cam === 'two' || isOTS) ? otherDesc : '',
-        expr ? `Ekspresi: ${expr}` : '',
+        isToShot ? targetCh.desc : ch.desc,
+        ((c.cam === 'two' || isOTS || isTwoShot) && !isToShot) ? otherDesc : '',
+        expr ? `Visual & Arahan Kamera: ${expr}` : '',
         props ? `Properti: ${props}` : '',
         c.visualDesc ? `Aksi / Deskripsi Adegan: ${c.visualDesc}` : '',
         bgPhrase(p, c),
@@ -481,6 +704,7 @@ PRIA: Pasti, Nak. Ayah cuma sebentar, sebelum magrib sudah sampai rumah.`;
     }
 
     function prompt(p, c) {
+      if (c && c.customPrompt && c.customPrompt.trim()) return c.customPrompt;
       return `${promptAdegan(p, c)}\n\n${promptPodcast(p, c)}`;
     }
 
@@ -570,8 +794,93 @@ PRIA: Pasti, Nak. Ayah cuma sebentar, sebelum magrib sudah sampai rumah.`;
       };
     }
 
+    function decodePdfStr(raw) {
+      let out = '';
+      for (let i = 0; i < raw.length; i++) {
+        const ch = raw[i];
+        if (ch === '\\') {
+          const n = raw[++i];
+          if (n === 'n') out += '\n';
+          else if (n === 'r') out += '\r';
+          else if (n === 't') out += '\t';
+          else if (n === 'b') out += '\b';
+          else if (n === 'f') out += '\f';
+          else if (n >= '0' && n <= '7') {
+            let oct = n;
+            while (oct.length < 3 && raw[i + 1] >= '0' && raw[i + 1] <= '7') oct += raw[++i];
+            out += String.fromCharCode(parseInt(oct, 8));
+          } else out += n || '';
+        } else out += ch;
+      }
+      if (out.length >= 2 && out.charCodeAt(0) === 0xFE && out.charCodeAt(1) === 0xFF) {
+        let u16 = '';
+        for (let i = 2; i + 1 < out.length; i += 2) u16 += String.fromCharCode((out.charCodeAt(i) << 8) | out.charCodeAt(i + 1));
+        return u16;
+      }
+      return out;
+    }
+
+    function extractPdfOps(chunk) {
+      const lines = [];
+      const blocks = chunk.match(/BT[\s\S]*?ET/g) || [chunk];
+      blocks.forEach(b => {
+        const tokens = b.match(/\((?:\\.|[^\\()])*\)\s*(?:Tj|'|")|\[(?:[^\[\]]|\((?:\\.|[^\\()])*\))*\]\s*TJ|<[0-9A-Fa-f\s]+>\s*Tj|T\*/g);
+        if (!tokens) return;
+        let cur = '';
+        tokens.forEach(tk => {
+          if (tk === 'T*') { if (cur.trim()) { lines.push(cur.trim()); cur = ''; } return; }
+          if (tk.startsWith('[')) {
+            const parts = tk.match(/\((?:\\.|[^\\()])*\)/g) || [];
+            cur += parts.map(p => decodePdfStr(p.slice(1, -1))).join('');
+          } else if (tk.startsWith('<')) {
+            const hex = tk.replace(/[^0-9A-Fa-f]/g, '');
+            for (let i = 0; i + 1 < hex.length; i += 2) cur += String.fromCharCode(parseInt(hex.slice(i, i + 2), 16));
+          } else {
+            const m = tk.match(/\(([\s\S]*)\)/);
+            if (m) cur += decodePdfStr(m[1]);
+          }
+          if (/['"]$/.test(tk) && cur.trim()) { lines.push(cur.trim()); cur = ''; }
+        });
+        if (cur.trim()) lines.push(cur.trim());
+      });
+      return lines.join('\n');
+    }
+
+    async function readPdf(u) {
+      const rawLatin = new TextDecoder('latin1').decode(u);
+      const chunks = [];
+      const streamRe = /stream\r?\n([\s\S]*?)\r?\nendstream/g;
+      let m;
+      while ((m = streamRe.exec(rawLatin)) !== null) {
+        const start = m.index + m[0].indexOf(m[1]);
+        const bytes = u.subarray(start, start + m[1].length);
+        const header = rawLatin.slice(Math.max(0, m.index - 220), m.index);
+        let decoded = '';
+        if (/FlateDecode/i.test(header) && typeof DecompressionStream !== 'undefined') {
+          for (const fmt of ['deflate', 'deflate-raw']) {
+            try {
+              const ab = await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream(fmt))).arrayBuffer();
+              decoded = new TextDecoder('latin1').decode(new Uint8Array(ab));
+              break;
+            } catch (e) {}
+          }
+        }
+        if (!decoded) decoded = m[1];
+        const txt = extractPdfOps(decoded);
+        if (txt.trim()) chunks.push(txt);
+      }
+      if (!chunks.length) {
+        const plain = extractPdfOps(rawLatin);
+        if (plain.trim()) chunks.push(plain);
+      }
+      const res = chunks.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+      if (!res) throw new Error('PDF tidak berisi teks yang bisa dibaca (kemungkinan hasil scan gambar). Ekspor ulang sebagai PDF teks, .docx, atau .txt.');
+      return res;
+    }
+
     async function readDoc(file) {
       const u = new Uint8Array(await file.arrayBuffer());
+      if (/\.pdf$/i.test(file.name)) return await readPdf(u);
       if (!/\.docx$/i.test(file.name)) {
         if (/\.doc$/i.test(file.name)) throw new Error('Format .doc lama tidak didukung. Simpan ulang sebagai .docx.');
         return new TextDecoder().decode(u);
@@ -603,12 +912,15 @@ PRIA: Pasti, Nak. Ayah cuma sebentar, sebelum magrib sudah sampai rumah.`;
       throw new Error('Isi dokumen tidak ditemukan.');
     }
 
-    function bindDoc(input, target) {
+    function bindDoc(input, target, onRead) {
       $(input).onchange = async e => {
         const f = e.target.files[0];
         if (!f) return;
-        try { $(target).value = await readDoc(f); }
-        catch (x) { alert(x.message); }
+        try {
+          const txt = await readDoc(f);
+          $(target).value = txt;
+          if (onRead) onRead(txt, f);
+        } catch (x) { alert(x.message); }
       };
     }
 
@@ -731,17 +1043,28 @@ PRIA: Pasti, Nak. Ayah cuma sebentar, sebelum magrib sudah sampai rumah.`;
         <label for="jd">${isFilm ? 'Judul Scene / Episode, satu per baris' : 'Judul konten, satu per baris'}</label><textarea id="jd" rows="4" placeholder="Boleh sampai 20 judul atau lebih. Bisa juga ditambah nanti."></textarea>
         <button class="soft" id="pj" style="margin-top:6px">Salin prompt untuk cari 20 judul</button>
         <div class="row between" style="margin-top:12px">
-          <label for="nf" style="margin:0">${isFilm ? 'Draft Adegan / Skenario (otomatis dipecah jadi shot ≤10s)' : 'Naskah Podcast (HOST: & GUEST:)'}: impor .docx, .txt, atau .json</label>
+          <label for="nf" style="margin:0">${isFilm ? 'Upload Script / Storyboard (.pdf, .docx, .txt, .json — auto-deteksi format)' : 'Naskah Podcast (HOST: & GUEST:)'}: impor .pdf, .docx, .txt, atau .json</label>
           ${isFilm ? '<button type="button" class="soft" id="load-draft" style="padding:4px 10px;font-size:12px">Muat Contoh Draft Adegan</button>' : ''}
         </div>
-        <input type="file" id="nf" accept=".docx,.doc,.txt,.json" style="margin-top:6px">
-        <textarea id="sc" rows="6" aria-label="Naskah atau draft adegan" placeholder="${isFilm ? '[SCENE 1 - Opening]\nPRIA: ...\nWANITA: ...\nANAK: ...' : 'HOST: …\nGUEST: …'}"></textarea>
+        <div class="row" style="margin-top:6px">
+          <input type="file" id="nf" accept=".pdf,.docx,.doc,.txt,.json" style="flex:1">
+          ${isFilm ? '<span id="nf-fmt" class="seg-badge" style="display:none"></span>' : ''}
+        </div>
+        <textarea id="sc" rows="6" aria-label="Naskah atau draft adegan" placeholder="${isFilm ? '[SCENE 1 - Opening]\nKeterangan suasana adegan pertama...\nPRIA: ...\nWANITA: ...\nANAK: ...' : 'HOST: …\nGUEST: …'}"></textarea>
+        ${isFilm ? `<label for="nf_sb">Opsional: Upload File Storyboard Terpisah (.pdf, .docx, .txt, .json)</label><input type="file" id="nf_sb" accept=".pdf,.docx,.doc,.txt,.json"><textarea id="sc_sb" rows="3" placeholder="Opsional: tempel atau upload storyboard untuk digabung dengan script di atas..."></textarea>` : ''}
         <p class="hero" style="margin-top:16px"><button class="pill" id="mk">Buat Project ${isFilm ? 'Film' : 'Podcast'}</button></p></div>`;
 
       $('#pick-pod').onclick = () => { newMode = 'podcast'; draw(); };
       $('#pick-film').onclick = () => { newMode = 'film'; draw(); };
-      if ($('#load-draft')) $('#load-draft').onclick = () => { $('#sc').value = FILM_DRAFT_SAMPLE; };
-      bindDoc('#nf', '#sc');
+      if ($('#load-draft')) $('#load-draft').onclick = () => { $('#sc').value = FILM_DRAFT_SAMPLE; if ($('#nf-fmt')) { $('#nf-fmt').style.display = 'inline-block'; $('#nf-fmt').textContent = 'Terdeteksi: Script'; } };
+      bindDoc('#nf', '#sc', (txt) => {
+        if ($('#nf-fmt')) {
+          const f = detectFormat(txt);
+          $('#nf-fmt').style.display = 'inline-block';
+          $('#nf-fmt').textContent = `Terdeteksi: ${f === 'storyboard' ? 'Storyboard' : (f === 'json' ? 'JSON' : 'Script')}`;
+        }
+      });
+      if ($('#nf_sb')) bindDoc('#nf_sb', '#sc_sb');
       $('#pj').onclick = e => copy(`Buatkan 20 judul ${isFilm ? 'adegan film pendek' : 'konten video podcast'} bahasa Indonesia tentang "` + ($('#nm').value.trim() || '[tema]') + '". Tulis satu judul per baris, tanpa nomor dan tanpa penjelasan.', e.target);
       $('#mk').onclick = () => {
         const name = $('#nm').value.trim();
@@ -750,6 +1073,12 @@ PRIA: Pasti, Nak. Ayah cuma sebentar, sebelum magrib sudah sampai rumah.`;
         if (!titles.length) titles.push(isFilm ? 'Scene 1' : 'Konten 1');
         const filmChars = DEF_FILM_CHARS.map(x => ({ ...x }));
         const rawScript = $('#sc').value;
+        const rawSb = $('#sc_sb') ? $('#sc_sb').value : '';
+        let firstClips = parse(rawScript, newMode, filmChars, 'auto');
+        if (isFilm && rawSb.trim()) {
+          const sbClips = parse(rawSb, 'film', filmChars, 'storyboard');
+          firstClips = mergeScriptAndStoryboard(firstClips, sbClips);
+        }
         const n = {
           id: 'p' + Date.now(),
           mode: newMode,
@@ -758,7 +1087,7 @@ PRIA: Pasti, Nak. Ayah cuma sebentar, sebelum magrib sudah sampai rumah.`;
           cat: $('#nc').value.trim(),
           arch: false,
           si: 0,
-          sheets: titles.map((title, i) => ({ title, clips: i ? [] : parse(rawScript, newMode, filmChars) })),
+          sheets: titles.map((title, i) => ({ title, clips: i ? [] : firstClips })),
           ...DEF,
           podcast: { ...DEF_PODCAST, topic: name, hosts: '2 Host (HOST & GUEST)' },
           sceneCfg: { ...DEF_SCENE, location: isFilm ? 'Lokasi mengikuti konteks adegan' : 'Studio Podcast Minimalis' },
@@ -818,11 +1147,15 @@ PRIA: Pasti, Nak. Ayah cuma sebentar, sebelum magrib sudah sampai rumah.`;
                 <div><label style="margin:2px 0">Shot Size</label><select data-in="shotSize">${SHOT_SIZES.map(([v]) => `<option value="${esc(v)}" ${(x.shotSize || 'Medium Close-Up (MCU)') === v ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select></div>
                 <div><label style="margin:2px 0">Camera Angle</label><select data-in="camAngle">${CAM_ANGLES.map(([v]) => `<option value="${esc(v)}" ${(x.camAngle || 'Eye Level') === v ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select></div>
               </div>
+              ${hasToTarget(x.shotSize) ? `<div><label style="margin:2px 0">Sorot Karakter ("to")</label><select data-in="targetCharId">${isFilm ? p.filmChars.map(fc => `<option value="${esc(fc.id)}" ${(x.targetCharId || x.charId) === fc.id ? 'selected' : ''}>${esc(fc.name)} (${esc(fc.category)})</option>`).join('') : `<option value="HOST" ${(x.targetCharId || x.who) === 'HOST' ? 'selected' : ''}>HOST</option><option value="GUEST" ${(x.targetCharId || x.who) === 'GUEST' ? 'selected' : ''}>GUEST</option>`}</select></div>` : ''}
               <div class="grid2">
-                <div><label style="margin:2px 0">Ekspresi</label><input data-in="sceneExpr" value="${esc(x.sceneExpr || '')}" placeholder="Contoh: Tegas, tersenyum hangat..."></div>
-                <div><label style="margin:2px 0">Properti</label><input data-in="sceneProps" value="${esc(x.sceneProps || '')}" placeholder="Contoh: Mic boom, laptop, kopi..."></div>
+                <div><label style="margin:2px 0">Visual &amp; Arahan Kamera</label><input data-in="sceneExpr" value="${esc(x.sceneExpr || '')}" placeholder="Contoh: Fokus mata tajam, kamera diam statis..."></div>
+                <div><label style="margin:2px 0">Audio / Dialog (Intonasi / SFX)</label><input data-in="audioDir" value="${esc(x.audioDir || '')}" placeholder="Contoh: Nada pelan tegang, suara hujan lembut..."></div>
               </div>
-              <div><label style="margin:2px 0">Deskripsi Adegan / Aksi Visual (bebas edit)</label><textarea data-in="visualDesc" rows="2" placeholder="Tulis aksi visual, gestur, posisi, atau detail adegan...">${esc(x.visualDesc || '')}</textarea></div>
+              <div class="grid2">
+                <div><label style="margin:2px 0">Properti</label><input data-in="sceneProps" value="${esc(x.sceneProps || '')}" placeholder="Contoh: Mic boom, laptop, kopi..."></div>
+                <div><label style="margin:2px 0">Deskripsi Adegan / Aksi Visual</label><input data-in="visualDesc" value="${esc(x.visualDesc || '')}" placeholder="Aksi visual, gestur, posisi..."></div>
+              </div>
             </div>` : ''}
           </div>`;
         };
@@ -880,7 +1213,8 @@ PRIA: Pasti, Nak. Ayah cuma sebentar, sebelum magrib sudah sampai rumah.`;
                   <label for="scn_cameraAngle">Camera Angle Default</label>
                   <select id="scn_cameraAngle">${CAM_ANGLES.map(([v]) => `<option value="${esc(v)}" ${sc.cameraAngle === v ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select>
                 </div>
-                <div><label for="scn_expression">Ekspresi Default</label><input id="scn_expression" value="${esc(sc.expression)}" placeholder="Ramah & Ekspresif"></div>
+                <div><label for="scn_expression">Visual &amp; Arahan Kamera Default</label><input id="scn_expression" value="${esc(sc.expression)}" placeholder="Fokus natural, kamera statis eye level"></div>
+                <div><label for="scn_audioDir">Audio / Dialog Default (Intonasi / SFX)</label><input id="scn_audioDir" value="${esc(sc.audioDir || '')}" placeholder="Suara jernih, tanpa BGM, ambience tipis"></div>
                 <div><label for="scn_props">Properti</label><input id="scn_props" value="${esc(sc.props)}" placeholder="Mic condenser, meja kayu, laptop"></div>
                 <div>
                   <label for="scn_aspectRatio">Aspect Ratio</label>
@@ -914,9 +1248,26 @@ PRIA: Pasti, Nak. Ayah cuma sebentar, sebelum magrib sudah sampai rumah.`;
 
           ${isFilm && projectTab === 'draft' ? `
             <div class="box" style="margin-top:0">
-              <div class="row between"><b>Draft Skenario &amp; Pemecah Adegan Film</b><button type="button" class="soft" id="fill-film-draft" style="padding:4px 10px;font-size:12px">Muat Contoh Draft</button></div>
-              <p class="dim" style="font-size:12px;margin:6px 0">Tulis draft cerita atau gunakan label <code>[SCENE 1 - ...]</code>, <code>PRIA:</code>, <code>WANITA:</code>, <code>ANAK:</code>, lalu klik <b>Pecah Draft Jadi Adegan</b> (otomatis terpecah per ≤10 detik).</p>
-              <textarea id="film_draft_ta" rows="7" placeholder="[SCENE 1 - Opening]\nPRIA: ...\nWANITA: ...\nANAK: ...">${esc(p.filmDraft || '')}</textarea>
+              <div class="row between"><b>Upload PDF / Draft Skenario &amp; Storyboard Film</b><button type="button" class="soft" id="fill-film-draft" style="padding:4px 10px;font-size:12px">Muat Contoh Draft</button></div>
+              <p class="dim" style="font-size:12px;margin:6px 0">Upload <b>1 file</b> (otomatis mendeteksi <b>Script</b> atau <b>Storyboard</b> &amp; <b>karakter</b>) atau <b>2 file</b> sekaligus (Script + Storyboard). Kata <code>SCENE</code> membuka adegan dan keterangan pertama otomatis menjadi deskripsi dialog.</p>
+              <div class="grid2">
+                <div>
+                  <label for="f_script_up" style="margin:4px 0">1. Upload Script / File Utama (.pdf, .docx, .txt, .json)</label>
+                  <input type="file" id="f_script_up" accept=".pdf,.docx,.doc,.txt,.json">
+                </div>
+                <div>
+                  <label for="f_fmt" style="margin:4px 0">Deteksi Format File</label>
+                  <select id="f_fmt">
+                    <option value="auto">Otomatis (${detectFormat(p.filmDraft) === 'storyboard' ? 'Terdeteksi: Storyboard' : (detectFormat(p.filmDraft) === 'json' ? 'Terdeteksi: JSON' : 'Terdeteksi: Script')})</option>
+                    <option value="script">Paksa Baca sebagai Script</option>
+                    <option value="storyboard">Paksa Baca sebagai Storyboard</option>
+                  </select>
+                </div>
+              </div>
+              <textarea id="film_draft_ta" rows="6" style="margin-top:8px" placeholder="[SCENE 1 - Opening]\nKeterangan pertama jadi deskripsi dialog...\nPRIA: ...\nWANITA: ...\nANAK: ...">${esc(p.filmDraft || '')}</textarea>
+              <label for="f_sb_up" style="margin-top:10px">2. Opsional: Upload Storyboard Terpisah (.pdf, .docx, .txt, .json)</label>
+              <input type="file" id="f_sb_up" accept=".pdf,.docx,.doc,.txt,.json">
+              <textarea id="film_sb_ta" rows="3" style="margin-top:6px" placeholder="Opsional: isi/upload storyboard jika ingin digabung dengan script di atas...">${esc(p.filmSbDraft || '')}</textarea>
               <div class="row" style="margin-top:8px">
                 <button type="button" class="main" id="split-append">Pecah &amp; Tambahkan ke Adegan</button>
                 <button type="button" class="soft" id="split-replace">Pecah &amp; Ganti Semua Adegan</button>
@@ -943,7 +1294,7 @@ PRIA: Pasti, Nak. Ayah cuma sebentar, sebelum magrib sudah sampai rumah.`;
               </div>`).join(''))}
 
           <h3>Tambah naskah</h3>
-          <label for="mf">Impor naskah dari file (.docx, .txt, atau .json)</label><input type="file" id="mf" accept=".docx,.doc,.txt,.json">
+          <label for="mf">Impor naskah dari file (.pdf, .docx, .txt, atau .json)</label><input type="file" id="mf" accept=".pdf,.docx,.doc,.txt,.json">
           <textarea id="more" rows="3" placeholder="${isFilm ? 'PRIA: …\nWANITA: …\nANAK: …' : 'HOST: …\nGUEST: …'}"></textarea>
           <button class="soft" id="add" style="margin-top:8px">Tambah ke daftar</button>
           <h3>Catatan</h3><textarea id="note" rows="4">${esc(p.note)}</textarea>`;
@@ -966,18 +1317,30 @@ PRIA: Pasti, Nak. Ayah cuma sebentar, sebelum magrib sudah sampai rumah.`;
             </div>
             <label for="shotSize">Ukuran Gambar (Shot Size)</label>
             <select id="shotSize">${SHOT_SIZES.map(([v, l]) => `<option value="${esc(v)}">${esc(l)}</option>`).join('')}</select>
+            ${hasToTarget(c.shotSize) ? `<label for="c_target">Sorot Karakter ("to" — fokus ke salah satu karakter)</label><select id="c_target">${isFilm ? filmCharOpts() : '<option value="HOST">HOST</option><option value="GUEST">GUEST</option>'}</select>` : ''}
             <label for="camAngle">Sudut Pengambilan (Camera Angle)</label>
             <select id="camAngle">${CAM_ANGLES.map(([v, l]) => `<option value="${esc(v)}">${esc(l)}</option>`).join('')}</select>
             ${!isFilm ? `<label for="camMove">Pergerakan Kamera</label><select id="camMove">${CAM_MOVES.map(v => `<option value="${esc(v)}">${esc(v)}</option>`).join('')}</select>` : ''}
             <div class="grid2">
-              <div><label for="c_expr">Ekspresi (Opsional)</label><input id="c_expr" value="${esc(c.sceneExpr || '')}" placeholder="Ikuti default adegan"></div>
+              <div><label for="c_expr">Visual &amp; Arahan Kamera</label><input id="c_expr" value="${esc(c.sceneExpr || '')}" placeholder="Contoh: Fokus tajam, kamera statis"></div>
               <div><label for="c_props">Properti (Opsional)</label><input id="c_props" value="${esc(c.sceneProps || '')}" placeholder="Ikuti default adegan"></div>
             </div>
+            <label for="c_audio">Audio / Dialog (Intonasi / SFX / Ambience)</label>
+            <input id="c_audio" value="${esc(c.audioDir || '')}" placeholder="Contoh: Nada tegas pelan, suara langkah kaki / hujan tipis">
             <label for="vd">Deskripsi Adegan / Aksi Visual</label>
             <input id="vd" value="${esc(c.visualDesc || '')}" placeholder="Contoh: Karakter berbicara tegas sambil menggerakkan tangan">
             <label for="tx">${isFilm ? 'Dialog / Narasi' : 'Dialog'}</label><textarea id="tx" rows="4">${esc(c.text)}</textarea>
-            <div class="dim" id="du"></div>
-            <pre id="out"></pre>
+            <div class="row between" style="margin-top:8px">
+              <div class="dim" id="du"></div>
+              <div class="row">
+                ${c.customPrompt ? '<button type="button" class="soft" id="rst-prompt" style="padding:4px 9px;font-size:11px">Reset Otomatis</button>' : ''}
+                <button type="button" class="soft" id="tgl-edit-prompt" style="padding:4px 10px;font-size:11px">${editPromptMode ? 'Selesai Edit' : '✏️ Edit Prompt'}</button>
+              </div>
+            </div>
+            ${editPromptMode
+              ? `<textarea id="customPromptTa" rows="10" style="margin-top:6px;font-family:monospace;font-size:12px">${esc(prompt(p, c))}</textarea>`
+              : `<pre id="out"></pre>`
+            }
             <div class="row">
               <button class="soft" id="cp-pod">${isFilm ? 'Salin Dialog/Audio' : 'Salin Prompt Podcast'}</button>
               <button class="soft" id="cp-adg">Salin Prompt Adegan</button>
@@ -991,7 +1354,8 @@ PRIA: Pasti, Nak. Ayah cuma sebentar, sebelum magrib sudah sampai rumah.`;
 
         const show = () => {
           if (c) {
-            $('#out').textContent = prompt(p, c);
+            if ($('#out')) $('#out').textContent = prompt(p, c);
+            if ($('#customPromptTa') && !c.customPrompt) $('#customPromptTa').value = prompt(p, c);
             $('#du').textContent = 'Perkiraan durasi ±' + dur(c.text) + ' detik' + warn(c.text);
           }
         };
@@ -1010,7 +1374,7 @@ PRIA: Pasti, Nak. Ayah cuma sebentar, sebelum magrib sudah sampai rumah.`;
         }
         if (projectTab === 'adegan') {
           $('#bgMode').onchange = e => { p.bgMode = e.target.value; save(); show(); };
-          ['location', 'lighting', 'expression', 'props', 'customBg'].forEach(k => {
+          ['location', 'lighting', 'expression', 'audioDir', 'props', 'customBg'].forEach(k => {
             if ($('#scn_' + k)) $('#scn_' + k).oninput = e => { p.sceneCfg[k] = e.target.value; save(); show(); };
           });
           ['cameraAngle', 'aspectRatio'].forEach(k => {
@@ -1044,17 +1408,30 @@ PRIA: Pasti, Nak. Ayah cuma sebentar, sebelum magrib sudah sampai rumah.`;
           });
         }
         if (isFilm && projectTab === 'draft') {
-          $('#film_draft_ta').oninput = e => { p.filmDraft = e.target.value; save(); };
-          $('#fill-film-draft').onclick = () => { $('#film_draft_ta').value = FILM_DRAFT_SAMPLE; p.filmDraft = FILM_DRAFT_SAMPLE; save(); };
-          $('#split-append').onclick = () => {
-            p.clips.push(...parse($('#film_draft_ta').value, 'film', p.filmChars));
+          const runSplit = (replaceAll) => {
+            const fmt = $('#f_fmt') ? $('#f_fmt').value : 'auto';
+            let parsed = parse($('#film_draft_ta').value, 'film', p.filmChars, fmt);
+            const sbTxt = $('#film_sb_ta') ? $('#film_sb_ta').value.trim() : '';
+            if (sbTxt) {
+              const sbParsed = parse(sbTxt, 'film', p.filmChars, 'storyboard');
+              parsed = mergeScriptAndStoryboard(parsed, sbParsed);
+            }
+            if (!parsed.length) return alert('Tidak ada dialog/adegan yang terbaca.');
+            if (replaceAll) { p.clips = parsed; sel = 0; }
+            else p.clips.push(...parsed);
             save(); projectTab = 'adegan'; draw();
           };
-          $('#split-replace').onclick = () => {
-            const parsed = parse($('#film_draft_ta').value, 'film', p.filmChars);
-            if (!parsed.length) return;
-            p.clips = parsed; sel = 0; save(); projectTab = 'adegan'; draw();
-          };
+          bindDoc('#f_script_up', '#film_draft_ta', (txt) => {
+            p.filmDraft = txt; save(); draw();
+          });
+          bindDoc('#f_sb_up', '#film_sb_ta', (txt) => {
+            p.filmSbDraft = txt; save();
+          });
+          $('#film_draft_ta').oninput = e => { p.filmDraft = e.target.value; save(); };
+          $('#film_sb_ta').oninput = e => { p.filmSbDraft = e.target.value; save(); };
+          $('#fill-film-draft').onclick = () => { $('#film_draft_ta').value = FILM_DRAFT_SAMPLE; p.filmDraft = FILM_DRAFT_SAMPLE; save(); draw(); };
+          $('#split-append').onclick = () => runSplit(false);
+          $('#split-replace').onclick = () => runSplit(true);
         }
 
         if ($('#note')) $('#note').oninput = e => { p.note = e.target.value; save(); };
@@ -1134,17 +1511,25 @@ PRIA: Pasti, Nak. Ayah cuma sebentar, sebelum magrib sudah sampai rumah.`;
           $('#shotSize').value = c.shotSize || 'Medium Close-Up (MCU)';
           $('#camAngle').value = c.camAngle || 'Eye Level';
           $('#camMove').value = c.camMove || 'Static';
+          if ($('#c_target')) {
+            $('#c_target').value = c.targetCharId || (isFilm ? (c.charId || p.filmChars[0]?.id || '') : (c.who || 'HOST'));
+            $('#c_target').onchange = e => { c.targetCharId = e.target.value; save(); draw(); };
+          }
           show();
           $('#c_seg')[isFilm ? 'oninput' : 'onchange'] = e => { c.segment = e.target.value; save(); if (!isFilm) draw(); else show(); };
           ['shotSize', 'camAngle', 'camMove'].forEach(k => $('#' + k).onchange = e => { c[k] = e.target.value; save(); draw(); });
           $('#scn').oninput = e => { c.scene = e.target.value; save(); };
           $('#scn').onchange = draw;
           $('#c_expr').oninput = e => { c.sceneExpr = e.target.value; save(); show(); };
+          $('#c_audio').oninput = e => { c.audioDir = e.target.value; save(); show(); };
           $('#c_props').oninput = e => { c.sceneProps = e.target.value; save(); show(); };
           $('#vd').oninput = e => { c.visualDesc = e.target.value; save(); show(); };
           $('#vd').onchange = draw;
           $('#tx').oninput = e => { c.text = e.target.value; save(); show(); };
           $('#tx').onchange = draw;
+          $('#tgl-edit-prompt').onclick = () => { editPromptMode = !editPromptMode; draw(); };
+          if ($('#rst-prompt')) $('#rst-prompt').onclick = () => { c.customPrompt = ''; editPromptMode = false; save(); draw(); };
+          if ($('#customPromptTa')) $('#customPromptTa').oninput = e => { c.customPrompt = e.target.value; save(); };
           $('#cj').onclick = e => copy(JSON.stringify(asJson(p, c, sel), null, 2), e.target);
           $('#cp-pod').onclick = e => copy(promptPodcast(p, c), e.target);
           $('#cp-adg').onclick = e => copy(promptAdegan(p, c), e.target);
