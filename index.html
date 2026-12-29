@@ -107,6 +107,25 @@
     .adegan-inline{margin-top:8px;padding-top:8px;border-top:1px solid var(--line);display:grid;gap:6px}
     .adegan-inline input,.adegan-inline select,.adegan-inline textarea{padding:6px 8px;font-size:12px;border-radius:8px}
     .seg-badge{display:inline-block;padding:2px 8px;border-radius:99px;font-size:11px;font-weight:600;background:var(--hi);color:var(--acc);border:1px solid var(--line)}
+    .scene-tabs{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:14px 0 10px}
+    .scene-tab{padding:5px 12px;border-radius:9px;font-size:12px;font-weight:700;background:var(--panel);border:1px solid var(--line);color:var(--dim);letter-spacing:.02em}
+    .scene-tab.on{background:#f5d90a;border-color:#f5d90a;color:#111}
+    .scene-tab-add{width:28px;height:28px;padding:0;display:inline-flex;align-items:center;justify-content:center;border-radius:9px;font-size:16px;font-weight:700;background:var(--panel);border:1px dashed var(--acc);color:var(--acc)}
+    .scene-tab-add.on{background:var(--acc);color:var(--bg);border-style:solid}
+    .shot-card-row{position:relative;margin-bottom:8px}
+    .shot-card{display:block;width:100%;text-align:left;background:#1e2b2a;border:1px solid var(--line);border-radius:14px;padding:10px 12px;transition:border-color .15s ease,background .15s ease}
+    .shot-card:hover{background:#233332}
+    .shot-card.on{border-color:var(--acc);background:#1b2c2a;box-shadow:0 0 0 1px var(--acc)}
+    .shot-card-head{font-size:11px;font-weight:700;color:var(--dim);margin:0 0 6px 76px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .shot-card-head b{color:var(--text)}
+    .shot-card-body{display:grid;grid-template-columns:66px minmax(0,1fr);gap:10px;align-items:center}
+    .shot-card-badge{font-size:11px;line-height:1.25;color:var(--dim)}
+    .shot-card-badge strong{display:block;font-size:13px;color:var(--text);margin-top:2px}
+    .shot-card-dialog{background:var(--side);border:1px solid var(--line);border-radius:10px;padding:9px 12px;font-size:13px;color:var(--text);line-height:1.45;word-break:break-word}
+    .shot-card-row:hover .clip-acts,.shot-card-row:focus-within .clip-acts,.shot-card-row .clip-acts:has(.armed){opacity:1;pointer-events:auto}
+    .fmt-switch{display:inline-flex;background:var(--side);border:1px solid var(--line);border-radius:10px;padding:3px;gap:3px;flex-wrap:wrap}
+    .fmt-sw-btn{padding:4px 10px;border-radius:7px;font-size:12px;font-weight:600;color:var(--dim)}
+    .fmt-sw-btn.on{background:var(--acc);color:var(--bg)}
   </style>
 </head>
 <body>
@@ -196,6 +215,13 @@ WANITA: Kamu yakin mau berangkat sekarang? Cuacanya kelihatan mulai mendung.
 [SCENE 2 - Interaksi & Emosi]
 ANAK: Ayah, nanti pulangnya jangan kemalaman ya, aku tunggu di teras!
 PRIA: Pasti, Nak. Ayah cuma sebentar, sebelum magrib sudah sampai rumah.`;
+    const FILM_STORYBOARD_SAMPLE = `SCENE 1 — Pondok Pesantren Siang Hari
+| SHOT | JENIS SHOT | VISUAL & ARAHAN KAMERA | AUDIO / DIALOG |
+| 1 | Extreme Wide Shot (EWS) | Tampak luas halaman pondok pesantren dengan banyak santri beraktivitas. Kamera statis. | Ambience pesantren dan suara aktivitas santri. |
+| 2 | Medium Close-Up to Parman | Parman menatap ragu ke arah gerbang, kamera diam di eye level. | PARMAN: "Assalamualaikum, Kiai..." |
+
+SCENE 2 — Ruang Tamu Kiai
+| 1 | Over-the-Shoulder (OTS) | Dari belakang bahu Kiai menghadap Dewi yang duduk menunduk. | DEWI: "Maafkan saya, Kiai." |`;
 
     const DEF = {
       bgMode: 'auto',
@@ -205,7 +231,7 @@ PRIA: Pasti, Nak. Ayah cuma sebentar, sebelum magrib sudah sampai rumah.`;
       neg: 'no zoom in, no zoom out, no dolly zoom, no camera pan or tilt, no handheld shake, do not look at the camera, no direct eye contact with camera lens, no changing background, no character morphing, no face distortion, no outfit changes, no background music, no subtitles, no watermark'
     };
 
-    let S = { projects: [], todos: [] }, cur = null, sel = 0, view = 'home', ok = true, listMode = 'list', projectTab = 'podcast', openAdeganIdx = -1, newMode = 'podcast', editPromptMode = false;
+    let S = { projects: [], todos: [] }, cur = null, sel = 0, view = 'home', ok = true, listMode = 'list', projectTab = 'podcast', openAdeganIdx = -1, newMode = 'podcast', editPromptMode = false, newFmtMode = 'auto', draftFmtMode = 'auto', activeSceneTab = 'ALL', quickAddOpen = false, quickFmtMode = 'auto';
     try { S = JSON.parse(localStorage.getItem(KEY)) || S; } catch (e) { ok = false; }
 
     const $ = q => document.querySelector(q);
@@ -425,6 +451,7 @@ PRIA: Pasti, Nak. Ayah cuma sebentar, sebelum magrib sudah sampai rumah.`;
           continue;
         }
         if (/^\|?\s*(Halaman\s+\d+|==.*==|\d+\.)\s*\|?$/i.test(l)) continue;
+        if (/^(?:NO\.?|SHOT|JENIS\s+SHOT|VISUAL\s*&\s*ARAHAN\s*KAMERA|AUDIO\s*\/\s*DIALOG|SHOT\s+SIZE|CAMERA\s+ANGLE|PERGERAKAN\s+KAMERA)$/i.test(l)) continue;
 
         const sm = l.match(SCENE_HDR);
         if (sm) {
@@ -878,10 +905,103 @@ PRIA: Pasti, Nak. Ayah cuma sebentar, sebelum magrib sudah sampai rumah.`;
       return lines.join('\n');
     }
 
+    let pdfJsReady = null;
+    function loadPdfJs() {
+      if (window.pdfjsLib) return Promise.resolve(window.pdfjsLib);
+      if (pdfJsReady) return pdfJsReady;
+      pdfJsReady = new Promise((resolve, reject) => {
+        const s = document.createElement('script');
+        s.src = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
+        const t = setTimeout(() => reject(new Error('timeout')), 7000);
+        s.onload = () => {
+          clearTimeout(t);
+          if (window.pdfjsLib) {
+            window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+            resolve(window.pdfjsLib);
+          } else reject(new Error('no pdfjs'));
+        };
+        s.onerror = () => { clearTimeout(t); reject(new Error('load err')); };
+        document.head.appendChild(s);
+      });
+      return pdfJsReady;
+    }
+
+    function parseToUnicodeCMap(txt, cmap) {
+      const bfchar = txt.match(/beginbfchar([\s\S]*?)endbfchar/g) || [];
+      bfchar.forEach(sec => {
+        const re = /<([0-9a-fA-F]+)>\s*<([0-9a-fA-F]+)>/g;
+        let m;
+        while ((m = re.exec(sec)) !== null) {
+          const code = parseInt(m[1], 16);
+          let out = '';
+          for (let i = 0; i + 3 < m[2].length; i += 4) out += String.fromCharCode(parseInt(m[2].slice(i, i + 4), 16));
+          if (!out && m[2].length === 2) out = String.fromCharCode(parseInt(m[2], 16));
+          cmap.set(code, out);
+        }
+      });
+      const bfrange = txt.match(/beginbfrange([\s\S]*?)endbfrange/g) || [];
+      bfrange.forEach(sec => {
+        const re = /<([0-9a-fA-F]+)>\s*<([0-9a-fA-F]+)>\s*<([0-9a-fA-F]+)>/g;
+        let m;
+        while ((m = re.exec(sec)) !== null) {
+          const a = parseInt(m[1], 16), b = parseInt(m[2], 16);
+          let dst = parseInt(m[3], 16);
+          for (let c = a; c <= b && c - a < 512; c++, dst++) cmap.set(c, String.fromCharCode(dst));
+        }
+      });
+    }
+
+    function applyCMap(str, cmap) {
+      if (!cmap || !cmap.size) return str;
+      let out = '';
+      for (let i = 0; i < str.length; i++) {
+        const code = str.charCodeAt(i);
+        out += cmap.has(code) ? cmap.get(code) : str[i];
+      }
+      return out;
+    }
+
     async function readPdf(u) {
+      try {
+        const pdfjs = await loadPdfJs();
+        const doc = await pdfjs.getDocument({ data: u.slice() }).promise;
+        const pageLines = [];
+        for (let pn = 1; pn <= doc.numPages; pn++) {
+          const page = await doc.getPage(pn);
+          const content = await page.getTextContent();
+          const rows = [];
+          content.items.forEach(it => {
+            if (!it.str) return;
+            const x = it.transform ? it.transform[4] : 0;
+            const y = it.transform ? it.transform[5] : 0;
+            let row = rows.find(r => Math.abs(r.y - y) < 3.5);
+            if (!row) { row = { y, items: [] }; rows.push(row); }
+            row.items.push({ x, w: it.width || 0, s: it.str });
+          });
+          rows.sort((a, b) => b.y - a.y);
+          rows.forEach(r => {
+            r.items.sort((a, b) => a.x - b.x);
+            let line = '', prevEnd = null;
+            r.items.forEach(it => {
+              if (prevEnd !== null) {
+                const gap = it.x - prevEnd;
+                if (gap > 16) line += '\t';
+                else if (gap > 2 && !line.endsWith(' ') && !it.s.startsWith(' ')) line += ' ';
+              }
+              line += it.s;
+              prevEnd = it.x + it.w;
+            });
+            if (line.trim()) pageLines.push(line.trim());
+          });
+        }
+        const res = pageLines.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+        if (res) return res;
+      } catch (e) {}
+
       const rawLatin = new TextDecoder('latin1').decode(u);
-      const chunks = [];
       const streamRe = /stream\r?\n([\s\S]*?)\r?\nendstream/g;
+      const decodedStreams = [];
+      const cmap = new Map();
       let m;
       while ((m = streamRe.exec(rawLatin)) !== null) {
         const start = m.index + m[0].indexOf(m[1]);
@@ -898,16 +1018,25 @@ PRIA: Pasti, Nak. Ayah cuma sebentar, sebelum magrib sudah sampai rumah.`;
           }
         }
         if (!decoded) decoded = m[1];
-        const txt = extractPdfOps(decoded);
-        if (txt.trim()) chunks.push(txt);
+        if (/beginbfchar|beginbfrange/.test(decoded)) parseToUnicodeCMap(decoded, cmap);
+        else decodedStreams.push(decoded);
       }
+      const chunks = decodedStreams.map(d => applyCMap(extractPdfOps(d), cmap)).filter(x => x.trim());
       if (!chunks.length) {
-        const plain = extractPdfOps(rawLatin);
+        const plain = applyCMap(extractPdfOps(rawLatin), cmap);
         if (plain.trim()) chunks.push(plain);
       }
       const res = chunks.join('\n').replace(/\n{3,}/g, '\n\n').trim();
       if (!res) throw new Error('PDF tidak berisi teks yang bisa dibaca (kemungkinan hasil scan gambar). Ekspor ulang sebagai PDF teks, .docx, atau .txt.');
       return res;
+    }
+
+    function decodeDocxRuns(xmlSlice) {
+      const E = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
+      return (xmlSlice.match(/<w:t(?: [^>]*)?>[^<]*<\/w:t>|<w:(?:br|cr)\b[^>]*\/>|<w:tab\/>/g) || [])
+        .map(x => /^<w:(br|cr)/.test(x) ? '\n' : x === '<w:tab/>' ? ' ' : x.replace(/<[^>]+>/g, ''))
+        .join('')
+        .replace(/&(#x?[0-9a-f]+|\w+);/gi, (m, c) => c[0] === '#' ? String.fromCodePoint(c[1] === 'x' ? parseInt(c.slice(2), 16) : +c.slice(1)) : E[c] ?? m);
     }
 
     async function readDoc(file) {
@@ -931,13 +1060,14 @@ PRIA: Pasti, Nak. Ayah cuma sebentar, sebelum magrib sudah sampai rumah.`;
           if (v.getUint16(o + 10, true)) {
             data = new Uint8Array(await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());
           }
-          const E = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
-          return new TextDecoder().decode(data).split('</w:p>').map(p =>
-            (p.match(/<w:t(?: [^>]*)?>[^<]*<\/w:t>|<w:(?:br|cr)\b[^>]*\/>|<w:tab\/>/g) || [])
-              .map(x => /^<w:(br|cr)/.test(x) ? '\n' : x === '<w:tab/>' ? ' ' : x.replace(/<[^>]+>/g, ''))
-              .join('')
-              .replace(/&(#x?[0-9a-f]+|\w+);/gi, (m, c) => c[0] === '#' ? String.fromCodePoint(c[1] === 'x' ? parseInt(c.slice(2), 16) : +c.slice(1)) : E[c] ?? m)
-          ).join('\n');
+          const xml = new TextDecoder().decode(data);
+          const xmlWithRows = xml.replace(/<w:tr\b[\s\S]*?<\/w:tr>/g, tr => {
+            const cells = (tr.match(/<w:tc\b[\s\S]*?<\/w:tc>/g) || []).map(tc =>
+              tc.split('</w:p>').map(p => decodeDocxRuns(p).trim()).filter(Boolean).join(' ')
+            );
+            return '<w:p><w:t>' + cells.join('\t').replace(/[&<>]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[ch])) + '</w:t></w:p>';
+          });
+          return xmlWithRows.split('</w:p>').map(p => decodeDocxRuns(p)).join('\n');
         }
         o += 46 + len + v.getUint16(o + 30, true) + v.getUint16(o + 32, true);
       }
@@ -948,11 +1078,18 @@ PRIA: Pasti, Nak. Ayah cuma sebentar, sebelum magrib sudah sampai rumah.`;
       $(input).onchange = async e => {
         const f = e.target.files[0];
         if (!f) return;
+        const ta = $(target);
+        const prevPh = ta ? ta.placeholder : '';
+        if (ta) ta.placeholder = 'Membaca file ' + f.name + '...';
         try {
           const txt = await readDoc(f);
-          $(target).value = txt;
+          if (ta) ta.value = txt;
           if (onRead) onRead(txt, f);
-        } catch (x) { alert(x.message); }
+        } catch (x) {
+          alert(x.message || 'Gagal membaca file.');
+        } finally {
+          if (ta) ta.placeholder = prevPh;
+        }
       };
     }
 
@@ -1075,25 +1212,44 @@ PRIA: Pasti, Nak. Ayah cuma sebentar, sebelum magrib sudah sampai rumah.`;
         <label for="jd">${isFilm ? 'Judul Scene / Episode, satu per baris' : 'Judul konten, satu per baris'}</label><textarea id="jd" rows="4" placeholder="Boleh sampai 20 judul atau lebih. Bisa juga ditambah nanti."></textarea>
         <button class="soft" id="pj" style="margin-top:6px">Salin prompt untuk cari 20 judul</button>
         <div class="row between" style="margin-top:12px">
-          <label for="nf" style="margin:0">${isFilm ? 'Upload Script / Storyboard (.pdf, .docx, .txt, .json — auto-deteksi format)' : 'Naskah Podcast (HOST: & GUEST:)'}: impor .pdf, .docx, .txt, atau .json</label>
-          ${isFilm ? '<button type="button" class="soft" id="load-draft" style="padding:4px 10px;font-size:12px">Muat Contoh Draft Adegan</button>' : ''}
+          <label for="nf" style="margin:0">${isFilm ? 'Upload Script / Storyboard (.pdf, .docx, .txt, .json)' : 'Naskah Podcast (HOST: & GUEST:)'}</label>
+          ${isFilm ? '<button type="button" class="soft" id="load-draft" style="padding:4px 10px;font-size:12px">Muat Contoh Draft</button>' : ''}
         </div>
+        ${isFilm ? `<div class="row between" style="margin-top:8px">
+          <span class="dim" style="font-size:12px">Mode Input:</span>
+          <div class="fmt-switch" id="new-fmt-sw" role="group" aria-label="Pilih mode input">
+            <button type="button" class="fmt-sw-btn ${newFmtMode === 'auto' ? 'on' : ''}" data-nfmt="auto">Otomatis</button>
+            <button type="button" class="fmt-sw-btn ${newFmtMode === 'script' ? 'on' : ''}" data-nfmt="script">Adegan</button>
+            <button type="button" class="fmt-sw-btn ${newFmtMode === 'storyboard' ? 'on' : ''}" data-nfmt="storyboard">Storyboard</button>
+          </div>
+        </div>` : ''}
         <div class="row" style="margin-top:6px">
           <input type="file" id="nf" accept=".pdf,.docx,.doc,.txt,.json" style="flex:1">
           ${isFilm ? '<span id="nf-fmt" class="seg-badge" style="display:none"></span>' : ''}
         </div>
-        <textarea id="sc" rows="6" aria-label="Naskah atau draft adegan" placeholder="${isFilm ? '[SCENE 1 - Opening]\nKeterangan suasana adegan pertama...\nPRIA: ...\nWANITA: ...\nANAK: ...' : 'HOST: …\nGUEST: …'}"></textarea>
+        <textarea id="sc" rows="6" aria-label="Naskah atau draft adegan" placeholder="${isFilm ? (newFmtMode === 'storyboard' ? FILM_STORYBOARD_SAMPLE : '[SCENE 1 - Opening]\nKeterangan suasana adegan pertama...\nPRIA: ...\nWANITA: ...\nANAK: ...') : 'HOST: …\nGUEST: …'}"></textarea>
         ${isFilm ? `<label for="nf_sb">Opsional: Upload File Storyboard Terpisah (.pdf, .docx, .txt, .json)</label><input type="file" id="nf_sb" accept=".pdf,.docx,.doc,.txt,.json"><textarea id="sc_sb" rows="3" placeholder="Opsional: tempel atau upload storyboard untuk digabung dengan script di atas..."></textarea>` : ''}
         <p class="hero" style="margin-top:16px"><button class="pill" id="mk">Buat Project ${isFilm ? 'Film' : 'Podcast'}</button></p></div>`;
 
       $('#pick-pod').onclick = () => { newMode = 'podcast'; draw(); };
       $('#pick-film').onclick = () => { newMode = 'film'; draw(); };
-      if ($('#load-draft')) $('#load-draft').onclick = () => { $('#sc').value = FILM_DRAFT_SAMPLE; if ($('#nf-fmt')) { $('#nf-fmt').style.display = 'inline-block'; $('#nf-fmt').textContent = 'Terdeteksi: Script'; } };
+      document.querySelectorAll('[data-nfmt]').forEach(b => {
+        b.onclick = () => {
+          newFmtMode = b.dataset.nfmt;
+          document.querySelectorAll('[data-nfmt]').forEach(x => x.classList.toggle('on', x.dataset.nfmt === newFmtMode));
+          if ($('#sc')) $('#sc').placeholder = newFmtMode === 'storyboard' ? FILM_STORYBOARD_SAMPLE : '[SCENE 1 - Opening]\nKeterangan suasana adegan pertama...\nPRIA: ...\nWANITA: ...\nANAK: ...';
+        };
+      });
+      if ($('#load-draft')) $('#load-draft').onclick = () => {
+        const useSb = newFmtMode === 'storyboard';
+        $('#sc').value = useSb ? FILM_STORYBOARD_SAMPLE : FILM_DRAFT_SAMPLE;
+        if ($('#nf-fmt')) { $('#nf-fmt').style.display = 'inline-block'; $('#nf-fmt').textContent = useSb ? 'Mode: Storyboard' : 'Mode: Adegan'; }
+      };
       bindDoc('#nf', '#sc', (txt) => {
         if ($('#nf-fmt')) {
-          const f = detectFormat(txt);
+          const f = newFmtMode === 'auto' ? detectFormat(txt) : newFmtMode;
           $('#nf-fmt').style.display = 'inline-block';
-          $('#nf-fmt').textContent = `Terdeteksi: ${f === 'storyboard' ? 'Storyboard' : (f === 'json' ? 'JSON' : 'Script')}`;
+          $('#nf-fmt').textContent = `Terdeteksi: ${f === 'storyboard' ? 'Storyboard' : (f === 'json' ? 'JSON' : 'Adegan')}`;
         }
       });
       if ($('#nf_sb')) bindDoc('#nf_sb', '#sc_sb');
@@ -1106,7 +1262,7 @@ PRIA: Pasti, Nak. Ayah cuma sebentar, sebelum magrib sudah sampai rumah.`;
         const filmChars = DEF_FILM_CHARS.map(x => ({ ...x }));
         const rawScript = $('#sc').value;
         const rawSb = $('#sc_sb') ? $('#sc_sb').value : '';
-        let firstClips = parse(rawScript, newMode, filmChars, 'auto');
+        let firstClips = parse(rawScript, newMode, filmChars, isFilm ? newFmtMode : 'auto');
         if (isFilm && rawSb.trim()) {
           const sbClips = parse(rawSb, 'film', filmChars, 'storyboard');
           firstClips = mergeScriptAndStoryboard(firstClips, sbClips);
@@ -1279,22 +1435,22 @@ PRIA: Pasti, Nak. Ayah cuma sebentar, sebelum magrib sudah sampai rumah.`;
           ${isFilm && projectTab === 'draft' ? `
             <div class="box" style="margin-top:0">
               <div class="row between"><b>Upload PDF / Draft Skenario &amp; Storyboard</b><button type="button" class="soft" id="fill-film-draft" style="padding:4px 10px;font-size:12px">Contoh Draft</button></div>
-              <p class="dim" style="font-size:12px;margin:6px 0">Hanya isi di dalam <code>SCENE</code> yang dijadikan prompt (judul/cover &amp; catatan penutup otomatis diabaikan). Upload 1 file (auto-deteksi Script/Storyboard) atau 2 file (Script + Storyboard).</p>
-              <div class="grid2">
+              <p class="dim" style="font-size:12px;margin:6px 0">Hanya isi di dalam <code>SCENE</code> yang dijadikan prompt (judul/cover &amp; catatan penutup otomatis diabaikan). Upload 1 file atau 2 file (Script + Storyboard).</p>
+              <div class="row between" style="margin-top:8px">
                 <div>
-                  <label for="f_script_up" style="margin:4px 0">1. Upload Script / File Utama (.pdf, .docx, .txt, .json)</label>
+                  <label for="f_script_up" style="margin:2px 0">1. Upload Script / File Utama (.pdf, .docx, .txt, .json)</label>
                   <input type="file" id="f_script_up" accept=".pdf,.docx,.doc,.txt,.json">
                 </div>
                 <div>
-                  <label for="f_fmt" style="margin:4px 0">Deteksi Format File</label>
-                  <select id="f_fmt">
-                    <option value="auto">Otomatis (${detectFormat(p.filmDraft) === 'storyboard' ? 'Terdeteksi: Storyboard' : (detectFormat(p.filmDraft) === 'json' ? 'Terdeteksi: JSON' : 'Terdeteksi: Script')})</option>
-                    <option value="script">Paksa Baca sebagai Script</option>
-                    <option value="storyboard">Paksa Baca sebagai Storyboard</option>
-                  </select>
+                  <label style="margin:2px 0">Switch Format Input</label>
+                  <div class="fmt-switch" role="group" aria-label="Switch format adegan atau storyboard">
+                    <button type="button" class="fmt-sw-btn ${draftFmtMode === 'auto' ? 'on' : ''}" data-dfmt="auto">Otomatis</button>
+                    <button type="button" class="fmt-sw-btn ${draftFmtMode === 'script' ? 'on' : ''}" data-dfmt="script">Adegan</button>
+                    <button type="button" class="fmt-sw-btn ${draftFmtMode === 'storyboard' ? 'on' : ''}" data-dfmt="storyboard">Storyboard</button>
+                  </div>
                 </div>
               </div>
-              <textarea id="film_draft_ta" rows="6" style="margin-top:8px" placeholder="[SCENE 1 - Opening]\nKeterangan pertama jadi deskripsi dialog...\nPRIA: ...\nWANITA: ...">${esc(p.filmDraft || '')}</textarea>
+              <textarea id="film_draft_ta" rows="6" style="margin-top:8px" placeholder="${draftFmtMode === 'storyboard' ? FILM_STORYBOARD_SAMPLE : '[SCENE 1 - Opening]\nKeterangan pertama jadi deskripsi dialog...\nPRIA: ...\nWANITA: ...'}">${esc(p.filmDraft || '')}</textarea>
               <label for="f_sb_up" style="margin-top:10px">2. Opsional: Upload Storyboard Terpisah (.pdf, .docx, .txt, .json)</label>
               <input type="file" id="f_sb_up" accept=".pdf,.docx,.doc,.txt,.json">
               <textarea id="film_sb_ta" rows="3" style="margin-top:6px" placeholder="Opsional: isi/upload storyboard jika ingin digabung dengan script di atas...">${esc(p.filmSbDraft || '')}</textarea>
@@ -1305,14 +1461,55 @@ PRIA: Pasti, Nak. Ayah cuma sebentar, sebelum magrib sudah sampai rumah.`;
             </div>
           ` : ''}
 
-          <div class="row between" style="margin:18px 0 8px">
-            <h3 style="margin:0">${isFilm ? 'Daftar Adegan' : 'Daftar Segmen'} (${p.clips.length})</h3>
-            <button type="button" data-a="cadd" data-i="-1" aria-label="Tambah baru di awal" title="Tambah baru"></button>
-          </div>
-          ${!p.clips.length ? '<p class="dim">Belum ada adegan. Buka tab <b>📄 Upload PDF / Draft</b> atau klik tombol + untuk menambah.</p>' : p.clips.map((x, i) => `<div class="clip-row">
-              <button class="clip ${i === sel ? 'on' : ''}" data-c="${i}"><span class="seg-badge">${esc(isFilm ? `Scene ${x.scene || '1'} • ${getCharDesc(p, x).label}` : (x.segment || 'Pembahasan Inti'))}</span> <span class="dim">${i + 1}. ${esc(x.shotSize || 'MCU')}${x.done ? ' ✓' : ''}, ±${dur(x.text)}s</span><br>${esc(x.text)}</button>
-              <span class="clip-acts"><button type="button" data-a="cadd" data-i="${i}" aria-label="Tambah di bawahnya" title="Tambah baru di bawahnya"></button><button type="button" data-a="cdel" data-i="${i}" aria-label="Hapus" title="Hapus"></button></span>
-            </div>`).join('')}
+          ${(() => {
+            const sceneNums = [...new Set(p.clips.map(x => String(x.scene || '1')))];
+            if (activeSceneTab !== 'ALL' && !sceneNums.includes(activeSceneTab)) activeSceneTab = 'ALL';
+            const shotCounters = {};
+            const indexed = p.clips.map((x, i) => {
+              const scKey = String(x.scene || '1');
+              shotCounters[scKey] = (shotCounters[scKey] || 0) + 1;
+              return { x, i, scKey, shotNum: shotCounters[scKey] };
+            }).filter(item => activeSceneTab === 'ALL' || item.scKey === activeSceneTab);
+            const nextScNum = sceneNums.length ? Math.max(...sceneNums.map(n => parseInt(n, 10) || 1)) + 1 : 1;
+            return `
+              <div class="scene-tabs" role="tablist" aria-label="Tab Scene">
+                ${sceneNums.length > 1 ? `<button type="button" class="scene-tab ${activeSceneTab === 'ALL' ? 'on' : ''}" data-scntab="ALL">SEMUA (${p.clips.length})</button>` : ''}
+                ${sceneNums.map(sn => `<button type="button" class="scene-tab ${activeSceneTab === sn ? 'on' : ''}" data-scntab="${esc(sn)}">SCENE ${esc(sn)}</button>`).join('')}
+                <button type="button" id="tgl-quick-add" class="scene-tab-add ${quickAddOpen ? 'on' : ''}" title="Tambah script atau scene baru" aria-label="Tambah script atau scene baru">+</button>
+              </div>
+              ${quickAddOpen ? `<div class="box" style="margin:0 0 12px;border-color:var(--acc)">
+                <div class="row between">
+                  <b>+ Tambah Script / Scene ${nextScNum}</b>
+                  <div class="fmt-switch" role="group" aria-label="Switch format tambah script">
+                    <button type="button" class="fmt-sw-btn ${quickFmtMode === 'auto' ? 'on' : ''}" data-qfmt="auto">Otomatis</button>
+                    <button type="button" class="fmt-sw-btn ${quickFmtMode === 'script' ? 'on' : ''}" data-qfmt="script">Adegan</button>
+                    <button type="button" class="fmt-sw-btn ${quickFmtMode === 'storyboard' ? 'on' : ''}" data-qfmt="storyboard">Storyboard</button>
+                  </div>
+                </div>
+                <input type="file" id="qf_up" accept=".pdf,.docx,.doc,.txt,.json" style="margin-top:8px">
+                <textarea id="qf_ta" rows="4" style="margin-top:6px" placeholder="${quickFmtMode === 'storyboard' ? `SCENE ${nextScNum} — Judul Scene\n| 1 | Wide Shot (WS) | Deskripsi visual... | Dialog... |` : `[SCENE ${nextScNum} - Judul]\nPRIA: ...\nWANITA: ...`}"></textarea>
+                <div class="row" style="margin-top:8px">
+                  <button type="button" class="main" id="qf_add">Tambahkan ke Daftar</button>
+                  <button type="button" class="soft" id="qf_blank">+ 1 Shot Kosong (Scene ${nextScNum})</button>
+                </div>
+              </div>` : ''}
+              ${!indexed.length ? '<p class="dim">Belum ada adegan. Klik tombol <b>+</b> di atas atau buka tab <b>📄 Upload PDF / Draft</b> untuk menambah.</p>' : indexed.map(({ x, i, scKey, shotNum }) => {
+                const shotShort = String(x.shotSize || 'MCU').replace(/\s*\([^)]*\)/g, '');
+                const visShort = (x.visualDesc || x.sceneExpr || x.segment || 'Visual mengikuti konteks').slice(0, 72);
+                const adeganShort = isFilm ? getCharDesc(p, x).label : (x.segment || 'Pembahasan Inti');
+                return `<div class="shot-card-row">
+                  <button class="shot-card ${i === sel ? 'on' : ''}" data-c="${i}">
+                    <div class="shot-card-head"><b>${esc(shotShort)}</b> | ${esc(visShort)} | ${esc(adeganShort)}${x.done ? ' ✓' : ''}</div>
+                    <div class="shot-card-body">
+                      <div class="shot-card-badge"><span>SCENE ${esc(scKey)}</span><strong>SHOT ${shotNum}</strong></div>
+                      <div class="shot-card-dialog">${esc(x.text)}</div>
+                    </div>
+                  </button>
+                  <span class="clip-acts"><button type="button" data-a="cadd" data-i="${i}" aria-label="Tambah di bawahnya" title="Tambah baru di bawahnya"></button><button type="button" data-a="cdel" data-i="${i}" aria-label="Hapus" title="Hapus"></button></span>
+                </div>`;
+              }).join('')}
+            `;
+          })()}
 
           <details class="box" style="margin-top:16px">
             <summary style="cursor:pointer;font-weight:600">Lembar Kerja, Kategori &amp; Tambah Naskah Manual</summary>
@@ -1435,18 +1632,24 @@ PRIA: Pasti, Nak. Ayah cuma sebentar, sebelum magrib sudah sampai rumah.`;
         }
         if (isFilm && projectTab === 'draft') {
           const runSplit = (replaceAll) => {
-            const fmt = $('#f_fmt') ? $('#f_fmt').value : 'auto';
-            let parsed = parse($('#film_draft_ta').value, 'film', p.filmChars, fmt);
+            let parsed = parse($('#film_draft_ta').value, 'film', p.filmChars, draftFmtMode);
             const sbTxt = $('#film_sb_ta') ? $('#film_sb_ta').value.trim() : '';
             if (sbTxt) {
               const sbParsed = parse(sbTxt, 'film', p.filmChars, 'storyboard');
               parsed = mergeScriptAndStoryboard(parsed, sbParsed);
             }
             if (!parsed.length) return alert('Tidak ada dialog/adegan yang terbaca.');
-            if (replaceAll) { p.clips = parsed; sel = 0; }
+            if (replaceAll) { p.clips = parsed; sel = 0; activeSceneTab = 'ALL'; }
             else p.clips.push(...parsed);
             save(); projectTab = 'adegan'; draw();
           };
+          document.querySelectorAll('[data-dfmt]').forEach(b => {
+            b.onclick = () => {
+              draftFmtMode = b.dataset.dfmt;
+              document.querySelectorAll('[data-dfmt]').forEach(x => x.classList.toggle('on', x.dataset.dfmt === draftFmtMode));
+              if ($('#film_draft_ta')) $('#film_draft_ta').placeholder = draftFmtMode === 'storyboard' ? FILM_STORYBOARD_SAMPLE : '[SCENE 1 - Opening]\nKeterangan pertama jadi deskripsi dialog...\nPRIA: ...\nWANITA: ...';
+            };
+          });
           bindDoc('#f_script_up', '#film_draft_ta', (txt) => {
             p.filmDraft = txt; save(); draw();
           });
@@ -1455,9 +1658,62 @@ PRIA: Pasti, Nak. Ayah cuma sebentar, sebelum magrib sudah sampai rumah.`;
           });
           $('#film_draft_ta').oninput = e => { p.filmDraft = e.target.value; save(); };
           $('#film_sb_ta').oninput = e => { p.filmSbDraft = e.target.value; save(); };
-          $('#fill-film-draft').onclick = () => { $('#film_draft_ta').value = FILM_DRAFT_SAMPLE; p.filmDraft = FILM_DRAFT_SAMPLE; save(); draw(); };
+          $('#fill-film-draft').onclick = () => {
+            const sample = draftFmtMode === 'storyboard' ? FILM_STORYBOARD_SAMPLE : FILM_DRAFT_SAMPLE;
+            $('#film_draft_ta').value = sample; p.filmDraft = sample; save(); draw();
+          };
           $('#split-append').onclick = () => runSplit(false);
           $('#split-replace').onclick = () => runSplit(true);
+        }
+
+        document.querySelectorAll('[data-scntab]').forEach(b => {
+          b.onclick = () => { activeSceneTab = b.dataset.scntab; draw(); };
+        });
+        if ($('#tgl-quick-add')) $('#tgl-quick-add').onclick = () => { quickAddOpen = !quickAddOpen; draw(); };
+        if (quickAddOpen) {
+          document.querySelectorAll('[data-qfmt]').forEach(b => {
+            b.onclick = () => {
+              quickFmtMode = b.dataset.qfmt;
+              document.querySelectorAll('[data-qfmt]').forEach(x => x.classList.toggle('on', x.dataset.qfmt === quickFmtMode));
+            };
+          });
+          if ($('#qf_up')) bindDoc('#qf_up', '#qf_ta');
+          if ($('#qf_add')) $('#qf_add').onclick = () => {
+            const parsed = parse($('#qf_ta').value, p.mode, p.filmChars, quickFmtMode);
+            if (!parsed.length) return alert('Isi atau upload script/storyboard terlebih dahulu.');
+            p.clips.push(...parsed);
+            sel = p.clips.length - parsed.length;
+            activeSceneTab = String(parsed[0].scene || '1');
+            quickAddOpen = false;
+            save(); draw();
+          };
+          if ($('#qf_blank')) $('#qf_blank').onclick = () => {
+            const nums = p.clips.map(x => parseInt(x.scene || '1', 10) || 1);
+            const nextSc = String(nums.length ? Math.max(...nums) + 1 : 1);
+            const firstFc = (p.filmChars && p.filmChars[0]) || { id: 'c_pria', category: 'Pria' };
+            p.clips.push({
+              who: isFilm ? firstFc.category : 'HOST',
+              charId: isFilm ? firstFc.id : '',
+              targetCharId: isFilm ? firstFc.id : '',
+              text: 'Dialog / narasi baru...',
+              cam: 'close',
+              segment: isFilm ? `Scene ${nextSc}` : 'Pembahasan Inti',
+              shotSize: isFilm ? 'Medium Shot (MS)' : 'Medium Close-Up (MCU)',
+              camAngle: 'Eye Level',
+              camMove: 'Static',
+              scene: nextSc,
+              visualDesc: 'Deskripsi visual adegan',
+              sceneExpr: '',
+              audioDir: '',
+              sceneProps: '',
+              customPrompt: '',
+              done: false
+            });
+            sel = p.clips.length - 1;
+            activeSceneTab = nextSc;
+            quickAddOpen = false;
+            save(); draw();
+          };
         }
 
         if ($('#note')) $('#note').oninput = e => { p.note = e.target.value; save(); };
