@@ -121,6 +121,11 @@
     .shot-card-body{display:grid;grid-template-columns:66px minmax(0,1fr);gap:10px;align-items:center}
     .shot-card-badge{font-size:11px;line-height:1.25;color:var(--dim)}
     .shot-card-badge strong{display:block;font-size:13px;color:var(--text);margin-top:2px}
+    .shot-check{display:inline-flex;align-items:center;justify-content:center;width:24px;height:16px;border-radius:99px;font-size:11px;font-weight:800;margin-bottom:4px;border:1px solid var(--line);background:var(--side);color:var(--dim);cursor:pointer;transition:all .15s ease}
+    .shot-check:hover{border-color:#35bf6f;color:#35bf6f}
+    .shot-check.on{background:#35bf6f;border-color:#35bf6f;color:#0a1510}
+    .toast{position:fixed;right:20px;bottom:20px;z-index:999;background:#162823;color:#eef3f2;border:1px solid #35bf6f;border-radius:12px;padding:10px 16px;font-size:13px;font-weight:600;box-shadow:0 8px 24px rgba(0,0,0,.45);animation:toastIn .18s ease}
+    @keyframes toastIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
     .shot-card-dialog{background:var(--side);border:1px solid var(--line);border-radius:10px;padding:9px 12px;font-size:13px;color:var(--text);line-height:1.45;word-break:break-word}
     .shot-card-row:hover .clip-acts,.shot-card-row:focus-within .clip-acts,.shot-card-row .clip-acts:has(.armed){opacity:1;pointer-events:auto}
     .fmt-switch{display:inline-flex;background:var(--side);border:1px solid var(--line);border-radius:10px;padding:3px;gap:3px;flex-wrap:wrap}
@@ -172,7 +177,7 @@
       ['Dutch Angle / Canted Angle', 'Dutch Angle — kamera miring untuk ketegangan/kebingungan'],
       ["Bird's-Eye View / Top-Down", "Bird's-Eye View / Top-Down — 90 derajat lurus dari atas ke bawah"]
     ];
-    const CAM_MOVES = ['Static', 'Handheld', 'Slow Push-in', 'Slow Pull-out', 'Pan Left / Right', 'Tilt Up / Down', 'Tracking / Follow'];
+    const CAM_MOVES = ['Static', 'Handheld', 'Slow Push-in', 'Slow Pull-out', 'Pan Left', 'Pan Right', 'Tilt Up', 'Tilt Down', 'Tracking / Follow'];
     const SEGMENTS = ['Intro', 'Pembahasan Inti', 'Tanya Jawab/Debat', 'Outro'];
     const ASPECT_RATIOS = ['16:9 (Landscape / YouTube)', '9:16 (Vertical / Reels / TikTok)', '1:1 (Square)', '4:5 (Portrait Feed)'];
     const SCENE_PRESETS = [
@@ -202,7 +207,7 @@
       customBg: ''
     };
 
-    const CHAR_CATS = ['Pria', 'Wanita', 'Anak'];
+    const CHAR_CATS = ['Pria', 'Wanita', 'Anak', 'Areal'];
     const DEF_FILM_CHARS = [
       { id: 'c_pria', category: 'Pria', name: 'Tokoh Pria', desc: 'Pria Indonesia usia 30-an, pembawaan tenang dan ekspresif, pakaian kasual rapi sesuai adegan.' },
       { id: 'c_wanita', category: 'Wanita', name: 'Tokoh Wanita', desc: 'Wanita Indonesia usia 20-30an, ekspresif dan natural, pakaian rapi sesuai adegan.' },
@@ -304,6 +309,7 @@ SCENE 2 — Ruang Tamu Kiai
 
     function guessCharCat(name) {
       const n = String(name || '').toLowerCase();
+      if (/\b(areal|area|pemandangan|lingkungan|lokasi|alam|ambience|establishing)\b/.test(n)) return 'Areal';
       if (/\b(wanita|woman|women|cewek|ibu|mama|bunda|nenek|kakak perempuan|adik perempuan|putri|siti|rina|dewi|ayu|rani|sari|maya|nina|lisa|fitri|yuni|tari|dian)\b/.test(n)) return 'Wanita';
       if (/\b(anak|child|kid|bocah|bayi|balita|adek|adik|junior|kecil)\b/.test(n)) return 'Anak';
       return 'Pria';
@@ -354,8 +360,10 @@ SCENE 2 — Ruang Tamu Kiai
       if (/push[\s-]*in/.test(s)) return 'Slow Push-in';
       if (/pull[\s-]*out/.test(s)) return 'Slow Pull-out';
       if (/handheld/.test(s)) return 'Handheld';
-      if (/pan/.test(s)) return 'Pan Left / Right';
-      if (/tilt/.test(s)) return 'Tilt Up / Down';
+      if (/pan[\s-]*right|geser\s*kanan/.test(s)) return 'Pan Right';
+      if (/pan[\s-]*left|geser\s*kiri|\bpan\b/.test(s)) return 'Pan Left';
+      if (/tilt[\s-]*down|mengarah\s*ke\s*bawah/.test(s)) return 'Tilt Down';
+      if (/tilt[\s-]*up|mengarah\s*ke\s*atas|\btilt\b/.test(s)) return 'Tilt Up';
       if (/static/.test(s)) return 'Static';
       return '';
     }
@@ -375,6 +383,7 @@ SCENE 2 — Ruang Tamu Kiai
     function ensureFilmChar(filmChars, rawName) {
       const clean = String(rawName || '').trim();
       if (!clean || /^narator$/i.test(clean)) return 'NARATOR';
+      if (/^(areal|area|pemandangan|lingkungan)$/i.test(clean)) return 'AREAL';
       let found = filmChars.find(fc => fc.name.toLowerCase() === clean.toLowerCase() || fc.category.toLowerCase() === clean.toLowerCase());
       if (!found) {
         const cat = guessCharCat(clean);
@@ -490,9 +499,10 @@ SCENE 2 — Ruang Tamu Kiai
             if (toM && !/^(to|shot|cu|mcu|ecu|ws|ms|ews|layar)$/i.test(toM[1].trim())) targetName = toM[1].trim();
 
             const spkMatch = audioCol.match(LABEL);
-            const spk = spkMatch && !NON_SPEAKER_KEYS.test(spkMatch[1]) ? role(spkMatch[1], mode) : (targetName ? role(targetName, mode) : who);
+            const isEnvShot = !spkMatch && !targetName && (/^(?:ambience|suara|sfx|musik|hening|sunyi|tidak ada|-|$)/i.test(audioCol) || /extreme\s*wide|establishing|wide\s*shot|insert\s*shot/i.test(ss));
+            const spk = spkMatch && !NON_SPEAKER_KEYS.test(spkMatch[1]) ? role(spkMatch[1], mode) : (targetName ? role(targetName, mode) : (isEnvShot && mode === 'film' ? 'Areal' : who));
             const dlgText = spkMatch && !NON_SPEAKER_KEYS.test(spkMatch[1]) ? spkMatch[2].replace(/^[“"]|[”"]$/g, '') : audioCol;
-            const cid = findCharId(spk);
+            const cid = spk === 'Areal' ? 'AREAL' : findCharId(spk);
             const tcid = targetName ? findCharId(targetName) : cid;
             const cleanVisual = firstSceneNote && !usedFirstNote ? `${firstSceneNote} — ${visualCol}` : visualCol;
             usedFirstNote = true;
@@ -659,6 +669,9 @@ SCENE 2 — Ruang Tamu Kiai
 
     function getCharById(p, id, fallbackWho) {
       if (p.mode === 'film') {
+        if (id === 'AREAL' || /^areal$/i.test(fallbackWho)) {
+          return { label: 'Areal / Pemandangan', desc: 'Fokus pemandangan areal/lingkungan (tanpa karakter utama berbicara).' };
+        }
         const fc = (p.filmChars || []).find(x => x.id === id)
           || (p.filmChars || []).find(x => x.category === fallbackWho || x.name === fallbackWho);
         if (fc) return { label: `${fc.name} (${fc.category})`, desc: `${fc.name} (${fc.category}): ${fc.desc}` };
@@ -680,12 +693,13 @@ SCENE 2 — Ruang Tamu Kiai
       const sc = p.sceneCfg || DEF_SCENE;
       const audioDir = c.audioDir || sc.audioDir || '';
       if (p.mode === 'film') {
+        const isAreal = c.charId === 'AREAL' || /^areal$/i.test(c.who);
         return [
           `[AUDIO / DIALOG FILM]`,
-          `Scene ${c.scene || '1'} | Karakter: ${ch.label}`,
+          `Scene ${c.scene || '1'} | ${isAreal ? 'Areal / Pemandangan' : 'Karakter: ' + ch.label}`,
           audioDir ? `Arahan Audio / Dialog: ${audioDir}` : '',
           `Durasi: ±${dur(c.text)} detik`,
-          `Dialog / Narasi Indonesia: "${c.text}"`
+          isAreal ? `Ambience / Suara Lingkungan: "${c.text || 'Suara lingkungan alami'}"` : `Dialog / Narasi Indonesia: "${c.text}"`
         ].filter(Boolean).join('\n');
       }
       const pod = p.podcast || DEF_PODCAST;
@@ -1306,6 +1320,7 @@ SCENE 2 — Ruang Tamu Kiai
         const sc = p.sceneCfg;
         const filmCharOpts = () => [
           ...p.filmChars.map(fc => `<option value="${esc(fc.id)}">${esc(fc.name)} (${esc(fc.category)})</option>`),
+          `<option value="AREAL">Areal / Pemandangan (Tanpa Karakter)</option>`,
           `<option value="NARATOR">Narator (Voiceover)</option>`
         ].join('');
 
@@ -1474,7 +1489,11 @@ SCENE 2 — Ruang Tamu Kiai
             return `
               <div class="scene-tabs" role="tablist" aria-label="Tab Scene">
                 ${sceneNums.length > 1 ? `<button type="button" class="scene-tab ${activeSceneTab === 'ALL' ? 'on' : ''}" data-scntab="ALL">SEMUA (${p.clips.length})</button>` : ''}
-                ${sceneNums.map(sn => `<button type="button" class="scene-tab ${activeSceneTab === sn ? 'on' : ''}" data-scntab="${esc(sn)}">SCENE ${esc(sn)}</button>`).join('')}
+                ${sceneNums.map(sn => {
+                  const scClips = p.clips.filter(cl => String(cl.scene || '1') === sn);
+                  const scDone = scClips.length && scClips.every(cl => cl.done);
+                  return `<button type="button" class="scene-tab ${activeSceneTab === sn ? 'on' : ''}" data-scntab="${esc(sn)}">${scDone ? '✓ ' : ''}SCENE ${esc(sn)}</button>`;
+                }).join('')}
                 <button type="button" id="tgl-quick-add" class="scene-tab-add ${quickAddOpen ? 'on' : ''}" title="Tambah script atau scene baru" aria-label="Tambah script atau scene baru">+</button>
               </div>
               ${quickAddOpen ? `<div class="box" style="margin:0 0 12px;border-color:var(--acc)">
@@ -1501,8 +1520,8 @@ SCENE 2 — Ruang Tamu Kiai
                   <button class="shot-card ${i === sel ? 'on' : ''}" data-c="${i}">
                     <div class="shot-card-head"><b>${esc(shotShort)}</b> | ${esc(visShort)} | ${esc(adeganShort)}${x.done ? ' ✓' : ''}</div>
                     <div class="shot-card-body">
-                      <div class="shot-card-badge"><span>SCENE ${esc(scKey)}</span><strong>SHOT ${shotNum}</strong></div>
-                      <div class="shot-card-dialog">${esc(x.text)}</div>
+                      <div class="shot-card-badge"><span role="button" tabindex="0" class="shot-check ${x.done ? 'on' : ''}" data-togdone="${i}" title="${x.done ? 'Selesai (klik untuk batalkan)' : 'Tandai selesai'}">✓</span><span>SCENE ${esc(scKey)}</span><strong>SHOT ${shotNum}</strong></div>
+                      <div class="shot-card-dialog">${x.text ? esc(x.text) : '<span class="dim">(Tanpa dialog — visual &amp; ambience)</span>'}</div>
                     </div>
                   </button>
                   <span class="clip-acts"><button type="button" data-a="cadd" data-i="${i}" aria-label="Tambah di bawahnya" title="Tambah baru di bawahnya"></button><button type="button" data-a="cdel" data-i="${i}" aria-label="Hapus" title="Hapus"></button></span>
@@ -1669,6 +1688,32 @@ SCENE 2 — Ruang Tamu Kiai
         document.querySelectorAll('[data-scntab]').forEach(b => {
           b.onclick = () => { activeSceneTab = b.dataset.scntab; draw(); };
         });
+        const showToast = (msg) => {
+          document.querySelectorAll('.toast').forEach(t => t.remove());
+          const el = document.createElement('div');
+          el.className = 'toast';
+          el.textContent = msg;
+          document.body.appendChild(el);
+          setTimeout(() => el.remove(), 2600);
+        };
+        const toggleDone = (idx) => {
+          const item = p.clips[idx];
+          if (!item) return;
+          item.done = !item.done;
+          save();
+          draw();
+          const scKey = String(item.scene || '1');
+          const scClips = p.clips.filter(cl => String(cl.scene || '1') === scKey);
+          const allScDone = scClips.length && scClips.every(cl => cl.done);
+          if (item.done) {
+            showToast(allScDone ? `🎉 Semua shot di Scene ${scKey} selesai!` : `✓ Scene ${scKey} ditandai selesai!`);
+          } else {
+            showToast(`↩️ Status selesai Scene ${scKey} dibatalkan.`);
+          }
+        };
+        document.querySelectorAll('[data-togdone]').forEach(b => {
+          b.onclick = e => { e.stopPropagation(); toggleDone(+b.dataset.togdone); };
+        });
         if ($('#tgl-quick-add')) $('#tgl-quick-add').onclick = () => { quickAddOpen = !quickAddOpen; draw(); };
         if (quickAddOpen) {
           document.querySelectorAll('[data-qfmt]').forEach(b => {
@@ -1816,7 +1861,7 @@ SCENE 2 — Ruang Tamu Kiai
           $('#cp-pod').onclick = e => copy(promptPodcast(p, c), e.target);
           $('#cp-adg').onclick = e => copy(promptAdegan(p, c), e.target);
           $('#cp').onclick = e => copy(prompt(p, c), e.target);
-          $('#dn').onclick = () => { c.done = !c.done; save(); draw(); };
+          $('#dn').onclick = () => toggleDone(sel);
         }
         return;
       }
